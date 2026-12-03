@@ -38,11 +38,20 @@
   if(type==='parabola')graphic='<svg viewBox="0 0 260 185" role="img" aria-label="Parábola ilustrativa com vértice"><path class="eng-axis" d="M14 148H250M131 175V8"/><path d="M40 25Q131 228 222 25"/><circle class="eng-dot" cx="131" cy="126" r="4"/></svg>';
   if(type==='secant')graphic='<div class="eng-live"><label for="engH">Aproxima os dois pontos: h = <output id="engHValue">1,00</output></label><input id="engH" data-eng-h type="range" min="1" max="100" value="100"><p>Para f(x) = x² em x = 1, a inclinação é 2 + h = <strong id="engSlope">3,00</strong>. Quando h tende a 0, ela tende a <strong>2</strong>.</p></div>';
   if(type==='rectangles')graphic='<div class="eng-live"><label for="engN">Número de retângulos: <output id="engNValue">4</output></label><input id="engN" data-eng-n type="range" min="2" max="40" value="4"><div id="engBars" class="eng-bars" role="img" aria-label="Retângulos de f(x) = x no intervalo de 0 a 2"></div><p>Soma pela esquerda: <strong id="engArea">1,50</strong> · área exata: <strong>2</strong></p></div>';
+  if(type==='polygon')graphic='<div class="eng-live eng-poly"><label for="engPoly">Número de lados: n = <output id="engPolyValue">6</output></label><input id="engPoly" data-eng-poly type="range" min="3" max="96" value="6"><svg id="engPolySvg" viewBox="-110 -110 220 220" role="img" aria-label="Polígono regular inscrito num círculo, dividido em triângulos a partir do centro"></svg><table class="eng-poly-table"><tbody><tr><th>Inscrito ½·R²·sen(2π/n)·n</th><td id="engPolyIn">2,5981</td></tr><tr><th>Circunscrito R²·tg(π/n)·n</th><td id="engPolyOut">3,4641</td></tr><tr><th>Círculo πR² (R = 1)</th><td>3,1416</td></tr><tr><th>Inscrito ÷ círculo</th><td id="engPolyPct">82,7%</td></tr></tbody></table></div>';
   return `<figure class="eng-visual"><div class="eng-visual-art">${graphic}</div><figcaption>${esc(lesson.visualText)}</figcaption></figure>`;
  }
  function updateLive(){
   const h=root.querySelector('[data-eng-h]');if(h){const value=Number(h.value)/100;root.querySelector('#engHValue').textContent=value.toFixed(2).replace('.',',');root.querySelector('#engSlope').textContent=(2+value).toFixed(2).replace('.',',');}
   const n=root.querySelector('[data-eng-n]');if(n){const count=Number(n.value),bars=root.querySelector('#engBars');root.querySelector('#engNValue').textContent=count;root.querySelector('#engArea').textContent=(2-2/count).toFixed(2).replace('.',',');bars.style.gridTemplateColumns=`repeat(${count},minmax(0,1fr))`;bars.innerHTML=Array.from({length:count},(_,i)=>`<span style="height:${Math.max(1,i/count*100)}%"></span>`).join('');}
+  const poly=root.querySelector('[data-eng-poly]');if(poly){const n=Number(poly.value),R=90,fmt=v=>v.toFixed(4).replace('.',',');
+   const pts=Array.from({length:n},(_,i)=>{const t=-Math.PI/2+2*Math.PI*i/n;return [R*Math.cos(t),R*Math.sin(t)];}),P=p=>p.map(v=>v.toFixed(2)).join(',');
+   const outR=R/Math.cos(Math.PI/n),outPts=Array.from({length:n},(_,i)=>{const t=-Math.PI/2+Math.PI/n+2*Math.PI*i/n;return [outR*Math.cos(t),outR*Math.sin(t)];});
+   const spokes=n<=36?pts.map(p=>`M0,0L${P(p)}`).join(''):'';
+   root.querySelector('#engPolyValue').textContent=n;
+   root.querySelector('#engPolySvg').innerHTML=`<polygon class="eng-poly-out" points="${outPts.map(P).join(' ')}"/><circle class="eng-poly-circle" r="${R}"/><polygon class="eng-poly-in" points="${pts.map(P).join(' ')}"/><path class="eng-poly-spoke" d="${spokes}"/><path class="eng-poly-tri" d="M0,0L${P(pts[0])}L${P(pts[1%n])}Z"/><text class="eng-poly-label" x="${((pts[0][0]+pts[1][0])/3).toFixed(1)}" y="${((pts[0][1]+pts[1][1])/3+4).toFixed(1)}">2π/n</text><circle class="eng-dot" r="2.6"/>`;
+   const inA=n/2*Math.sin(2*Math.PI/n),outA=n*Math.tan(Math.PI/n);
+   root.querySelector('#engPolyIn').textContent=fmt(inA);root.querySelector('#engPolyOut').textContent=fmt(outA);root.querySelector('#engPolyPct').textContent=(inA/Math.PI*100).toFixed(2).replace('.',',')+'%';}
  }
  const num=index=>String(index+1).padStart(2,'0');
  const chapterLessons=chapter=>lessons.filter(lesson=>lesson.chapter===chapter.id);
@@ -196,6 +205,6 @@
    }
   }
  });
- root.addEventListener('input',event=>{if(event.target.matches('[data-eng-h],[data-eng-n]'))updateLive();});
+ root.addEventListener('input',event=>{if(event.target.matches('[data-eng-h],[data-eng-n],[data-eng-poly]'))updateLive();});
  globalThis.FurgEngineering={fresh,valid,merge,lessons,init(value){adapter=value;},render};
 })();

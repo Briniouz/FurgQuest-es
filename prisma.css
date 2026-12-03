@@ -401,3 +401,28 @@
   from { clip-path: circle(0 at var(--prisma-reveal-origin)); }
   to { clip-path: circle(var(--prisma-reveal-radius) at var(--prisma-reveal-origin)); }
 }
+
+/* Fundo de floresta (Prisma): acompanha o dia e a noite atrás de todo o conteúdo. */
+.forest-bg { display: none; }
+[data-design="prisma"]:not([data-forest-bg="false"]) .forest-bg { display: block; position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.forest-bg svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.forest-veil { position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 62%, transparent), color-mix(in srgb, var(--bg) 38%, transparent) 55%, color-mix(in srgb, var(--bg) 8%, transparent)); }
+.forest-bg { --fb-mtn-far: #a9b6c6; --fb-mtn: #8fa3ad; --fb-far: #7f9b92; --fb-hill: #6e8c7c; --fb-mid: #50715f; --fb-ground: #48654f; --fb-near: #2f4a3d; --fb-mist: #f4ece0; }
+[data-theme="dark"] .forest-bg { --fb-mtn-far: #34365e; --fb-mtn: #2b2c50; --fb-far: #232745; --fb-hill: #1d213b; --fb-mid: #171b31; --fb-ground: #141829; --fb-near: #0d1120; --fb-mist: #3d3a68; }
+.forest-bg :is(.fb-mtn-far, .fb-mtn, .fb-far, .fb-hill, .fb-mid, .fb-ground, .fb-near) { transition: fill .6s ease; }
+.fb-mtn-far { fill: var(--fb-mtn-far); } .fb-mtn { fill: var(--fb-mtn); } .fb-far { fill: var(--fb-far); } .fb-hill { fill: var(--fb-hill); }
+.fb-mid { fill: var(--fb-mid); } .fb-ground { fill: var(--fb-ground); } .fb-near { fill: var(--fb-near); }
+.forest-bg .fb-day, .forest-bg .fb-night { transition: opacity .6s ease; }
+.forest-bg .fb-night { opacity: 0; }
+[data-theme="dark"] .forest-bg .fb-day { opacity: 0; }
+[data-theme="dark"] .forest-bg .fb-night { opacity: 1; }
+.fb-clouds { animation: fb-drift 90s ease-in-out infinite alternate; }
+.fb-twinkle { animation: fb-twinkle 4s ease-in-out infinite; }
+.fb-fly { animation: fb-fly 9s ease-in-out infinite; transform-box: fill-box; }
+@keyframes fb-drift { to { transform: translateX(60px); } }
+@keyframes fb-twinkle { 50% { opacity: .25; } }
+@keyframes fb-fly { 0%, 100% { opacity: 0; transform: translate(0, 0); } 30% { opacity: 1; } 50% { transform: translate(14px, -18px); } 70% { opacity: .8; } }
+:root[data-reduce-motion="true"] .forest-bg * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .forest-bg * { animation: none !important; } }
+/* Sem a cor lisa do body por cima: a paisagem substitui o fundo. */
+[data-design="prisma"]:not([data-forest-bg="false"]) body { background: var(--bg); }

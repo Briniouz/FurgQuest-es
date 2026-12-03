@@ -5,7 +5,7 @@
     ['classic','Clássico','Mais sóbrio, sem vidro nem reflexos.'],
     ['prisma','Prisma · Liquid Glass (padrão)','Vidro translúcido, com luz e reflexos suaves.']
   ];
-  const defaults = () => ({guideLauncher:true,quickCards:true,backButton:true,crossOut:true,hints:true,shortcuts:true,reduceMotion:false,compactEnem:false,largeQuestions:false,designPicked:false,design:'prisma'});
+  const defaults = () => ({guideLauncher:true,quickCards:true,backButton:true,crossOut:true,hints:true,shortcuts:true,reduceMotion:false,compactEnem:false,largeQuestions:false,forestBg:true,designPicked:false,design:'prisma'});
   const isDesign = value => designs.some(([key]) => key===value);
   let adapter, bound=false;
   function validate(value, fallbackDesign) {
@@ -45,6 +45,7 @@
     ]],
     ['Conforto',[
       ['largeQuestions','Questões ampliadas','Letra, imagens e alternativas maiores, em uma coluna. Desligado (padrão), a questão fica compacta para caber inteira na tela e, em telas largas, as alternativas ficam ao lado do texto. Também dá para trocar pelo botão “Ampliar” de cada questão.'],
+      ['forestBg','Fundo de floresta','Paisagem atrás do conteúdo no design Prisma, que acompanha o dia e a noite: sol e nuvens de dia, lua, estrelas e vaga-lumes de noite.'],
       ['reduceMotion','Reduzir movimento','Desativa transições e animações. A preferência de acessibilidade do sistema também é respeitada.']
     ]]
   ];
