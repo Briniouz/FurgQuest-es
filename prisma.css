@@ -406,7 +406,7 @@
 .forest-bg { display: none; }
 [data-design="prisma"]:not([data-forest-bg="false"]) .forest-bg { display: block; position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
 .forest-bg svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.forest-veil { position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 62%, transparent), color-mix(in srgb, var(--bg) 38%, transparent) 55%, color-mix(in srgb, var(--bg) 8%, transparent)); }
+.forest-veil { position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 62%, transparent), color-mix(in srgb, var(--bg) 38%, transparent) 55%, color-mix(in srgb, var(--bg) 30%, transparent)); }
 .forest-bg { --fb-mtn-far: #a9b6c6; --fb-mtn: #8fa3ad; --fb-far: #7f9b92; --fb-hill: #6e8c7c; --fb-mid: #50715f; --fb-ground: #48654f; --fb-near: #2f4a3d; --fb-mist: #f4ece0; }
 [data-theme="dark"] .forest-bg { --fb-mtn-far: #34365e; --fb-mtn: #2b2c50; --fb-far: #232745; --fb-hill: #1d213b; --fb-mid: #171b31; --fb-ground: #141829; --fb-near: #0d1120; --fb-mist: #3d3a68; }
 .forest-bg :is(.fb-mtn-far, .fb-mtn, .fb-far, .fb-hill, .fb-mid, .fb-ground, .fb-near) { transition: fill .6s ease; }

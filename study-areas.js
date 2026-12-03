@@ -144,7 +144,7 @@
   mapa:{view:'aulas'},
   conceitos:{view:'aulas'},
  };
- const views=new Set(['inicio','exercicios','banco','leve','enem','anatomia','fuvest','evolucao','simulados','desempenho','trilhas','leituras','biblioteca','linguagens','acervo','configuracoes','vespera','dia2','aulas','matematica-lab','calculo-mental','engenharias']);
+ const views=new Set(['inicio','exercicios','banco','leve','enem','anatomia','fuvest','evolucao','simulados','desempenho','trilhas','leituras','biblioteca','linguagens','acervo','configuracoes','vespera','dia2','aulas','matematica-lab','calculo-mental','engenharias','ingles']);
  const get=space=>Object.hasOwn(areas,space)?areas[space]:null;
  const viewOf=(page,space=current)=>space==='engenharias'?(page==='questoes'?'exercicios':'engenharias'):page==='erros-treino'&&space==='dia-1'?'vespera':shortcuts[page]?.view||page;
  const contains=(space,questionArea)=>get(space)?.questionAreas.includes(questionArea)??true;
@@ -283,7 +283,7 @@
    parts.push(routeLink(home,area?(area.label||'Painel do Dia '+area.day):'Visão geral','',''));
    const row=Object.values(menusFor(route.space)).flat().find(([page])=>page===route.page);
    const lesson=route.space==='engenharias'?globalThis.FurgEngineering?.lessons.find(x=>x.id===route.lesson):globalThis.FURG_DIA2_LESSONS?.[route.subject]?.find(x=>x.id===route.lesson);
-   parts.push('<span aria-current="page">'+escape(lesson?.title||row?.[1]||({aulas:'Todas as aulas',configuracoes:'Configurações',desempenho:'Meu desempenho'})[route.page]||'Estudo')+'</span>');
+   parts.push('<span aria-current="page">'+escape(lesson?.title||row?.[1]||({aulas:'Todas as aulas',configuracoes:'Configurações',desempenho:'Meu desempenho',ingles:'Inglês'})[route.page]||'Estudo')+'</span>');
   }
   root.innerHTML=parts.join('<span aria-hidden="true" class="study-breadcrumb-separator">/</span>');
  }
