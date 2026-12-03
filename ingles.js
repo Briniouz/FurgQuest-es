@@ -80,20 +80,24 @@
    if (stream && globalThis.MediaRecorder) { recorder = new MediaRecorder(stream); recorder.ondataavailable = e => e.data.size && chunks.push(e.data); recorder.start(); }
   } catch { stream = null; }
   return new Promise(resolve => {
-   let alts = [], finished = false, rec = null, timer;
+   let alts = [], finished = false, rec = null, timer, error = '';
    const finish = () => {
     if (finished) return; finished = true; clearTimeout(timer); take = null;
-    const end = () => { stream?.getTracks().forEach(t => t.stop()); resolve({alts, audio: chunks.length ? URL.createObjectURL(new Blob(chunks, {type: recorder?.mimeType || 'audio/webm'})) : null}); };
+    const end = () => { stream?.getTracks().forEach(t => t.stop()); resolve({alts, error, audio: chunks.length ? URL.createObjectURL(new Blob(chunks, {type: recorder?.mimeType || 'audio/webm'})) : null}); };
     if (recorder && recorder.state !== 'inactive') { recorder.onstop = end; recorder.stop(); } else end();
    };
    if (SR) {
     rec = new SR(); rec.lang = 'en-US'; rec.maxAlternatives = 4; rec.interimResults = false; rec.continuous = false;
     rec.onresult = e => { alts = [...e.results[0]].map(r => r.transcript); };
-    rec.onerror = e => { if (e.error === 'not-allowed') alts = null; };
+    rec.onerror = e => { error = e.error || 'unknown'; };
     rec.onend = finish;
     try { rec.start(); } catch { finish(); }
    }
-   take = {stop: () => { try { rec?.stop(); } catch {} finish(); }};
+   take = {stop: () => {
+    if (!rec) return finish();
+    try { rec.stop(); } catch { return finish(); }
+    clearTimeout(timer); timer = setTimeout(finish, 4000);
+   }};
    timer = setTimeout(() => take?.stop(), SR ? 12000 : 6000);
   });
  }
@@ -114,9 +118,17 @@
  }
  const best = (target, alts) => (alts || []).map(a => ({...compare(target, a), said: a})).sort((a, b) => b.score - a.score)[0] || null;
  const verdict = s => s >= 85 ? ['ok', 'Mandou bem!'] : s >= 60 ? ['mid', 'Quase! Ouve de novo e repete.'] : ['low', 'Tenta de novo, mais devagar.'];
- function resultMarkup(target, r, audio) {
+ const ERRORS = {
+  'no-speech': 'Não ouvi nada. Fala logo depois de clicar, um pouco mais alto, e espera um segundo antes de clicar em Parar.',
+  'network': 'O reconhecimento de fala do navegador não respondeu. Ele precisa de internet e só funciona no Chrome e no Edge (no Brave, no Opera e no Firefox não funciona).',
+  'not-allowed': 'O navegador bloqueou o microfone. Clica no cadeado ao lado do endereço do site e libera o microfone.',
+  'service-not-allowed': 'O navegador bloqueou o reconhecimento de fala. No Chrome ou no Edge, libera o microfone no cadeado ao lado do endereço.',
+  'audio-capture': 'Não achei um microfone funcionando. Confere se ele está conectado e escolhido como entrada no Windows.',
+  'language-not-supported': 'Este navegador não reconhece inglês. Usa o Chrome ou o Edge.',
+ };
+ function resultMarkup(target, r, audio, error = '') {
   if (!SR) return `<div class="en-result"><p class="en-muted">Teu navegador não confere a pronúncia. Ouve a tua gravação e compara com a voz.</p>${audio ? `<audio controls src="${audio}"></audio>` : ''}</div>`;
-  if (!r) return `<div class="en-result is-low"><p>Não consegui ouvir. Confere se o microfone está liberado e fala um pouco mais perto.</p>${audio ? `<audio controls src="${audio}"></audio>` : ''}</div>`;
+  if (!r) return `<div class="en-result is-low"><p>${esc(ERRORS[error] || 'Não consegui entender. Fala a frase inteira logo depois de clicar e espera a gravação parar sozinha.')}</p>${audio ? `<audio controls src="${audio}"></audio>` : ''}</div>`;
   const [cls, msg] = verdict(r.score);
   return `<div class="en-result is-${cls}"><p class="en-words">${r.shown.map((w, i) => `<span class="${r.marks[i] ? 'is-hit' : 'is-miss'}">${esc(w)}</span>`).join(' ')}</p>
    <p><b>${r.score}%</b> · ${msg} <span class="en-muted">Ouvi: “${esc(r.said)}”</span></p>${audio ? `<p class="en-mine"><span>Tua voz:</span><audio controls src="${audio}"></audio></p>` : ''}</div>`;
@@ -309,7 +321,7 @@
    if (take) { take.stop(); return; }
    b.innerHTML = '■ Parar'; b.classList.add('is-rec');
    const out = await listen(); if (!out) return;
-   const r = best(text, out.alts), html = resultMarkup(text, r, out.audio);
+   const r = best(text, out.alts), html = resultMarkup(text, r, out.audio, out.error);
    practiced();
    if (act === 'speak') { s.result = html; render(); return; }
    if (act === 'shadow') {
