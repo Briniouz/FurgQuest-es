@@ -10,6 +10,7 @@
  class ShellError extends Error { constructor(msg, code = 1) { super(msg); this.code = code; } }
  class ExitSignal { constructor(code) { this.code = code; } }
  class FlowSignal { constructor(kind) { this.kind = kind; } }
+ class ReturnSignal { constructor(code) { this.code = code; } }
 
  /* ---------- sistema de arquivos ---------- */
  const dir = (m = 0o755) => ({t: 'd', c: {}, m});
@@ -72,9 +73,24 @@
   if (n && /[0-9?#$@*!]/.test(n)) return [{t: 'var', v: n, q}, i + 2];
   return [{t: 'lit', v: '$', q}, i + 1];
  }
- const OPS = ['2>&1', '&>>', '&>', '2>>', '2>', '>&2', '>>', '&&', '||', ';;', '|', '&', ';', '<', '>', '(', ')', '\n'];
+ const OPS = ['2>&1', '&>>', '&>', '2>>', '2>', '>&2', '>>', '<<-', '<<', '&&', '||', ';;', '|', '&', ';', '<', '>', '(', ')', '\n'];
  function lex(src) {
   const toks = []; let i = 0, parts = null, raw = '';
+  const pending = []; // here-docs esperando o corpo (que começa na linha seguinte)
+  const readHeredocs = () => {
+   for (const h of pending.splice(0)) {
+    const body = [];
+    for (;;) {
+     if (i >= src.length) break;
+     let e = src.indexOf('\n', i); if (e < 0) e = src.length;
+     let line = src.slice(i, e); i = e + 1;
+     if (h.strip) line = line.replace(/^\t+/, '');
+     if (line === h.delim) break;
+     body.push(line);
+    }
+    h.part.body = body.length ? body.join('\n') + '\n' : '';
+   }
+  };
   const lit = (v, q) => { parts ||= []; const last = parts[parts.length - 1]; if (last && last.t === 'lit' && last.q === q) last.v += v; else parts.push({t: 'lit', v, q}); };
   const end = () => { if (parts) toks.push({type: 'word', parts, raw}); parts = null; raw = ''; };
   while (i < src.length) {
@@ -99,17 +115,34 @@
     flush(); if (!parts.length) parts.push({t: 'lit', v: '', q: true});
     raw += src.slice(i, j); i = j; continue;
    }
+   if (!parts && src.startsWith('((', i)) { const [body, k] = readBalanced(src, i + 2, '((', '))'); toks.push({type: 'arith', v: body}); i = k; continue; }
    if (ch === '$') { const [p, k] = readDollar(src, i, false); (parts ||= []).push(p); raw += src.slice(i, k); i = k; continue; }
    if (ch === '`') { const k = src.indexOf('`', i + 1); if (k < 0) throw new ShellError('bash: unexpected EOF while looking for matching ``\'', 2); (parts ||= []).push({t: 'cmd', v: src.slice(i + 1, k), q: false}); raw += src.slice(i, k + 1); i = k + 1; continue; }
    // operadores (2> só quando o "2" está sozinho)
    if (!parts || (raw === '2' && src[i] === '>') || (raw === '' )) {
     const op = OPS.find(o => src.startsWith(o, raw === '2' ? i - 1 : i) && (o.startsWith('2') ? raw === '2' : !parts));
-    if (op) { if (op.startsWith('2')) { parts = null; raw = ''; i += op.length - 1; } else { i += op.length; } toks.push({type: 'op', v: op}); continue; }
+    if (op) {
+     if (op.startsWith('2')) { parts = null; raw = ''; i += op.length - 1; } else { i += op.length; }
+     toks.push({type: 'op', v: op});
+     if (op === '<<' || op === '<<-') {
+      while (src[i] === ' ' || src[i] === '\t') i++;
+      let delim = '', quoted = false;
+      if (src[i] === "'" || src[i] === '"') { const q = src[i], j = src.indexOf(q, i + 1); delim = src.slice(i + 1, j < 0 ? src.length : j); i = j < 0 ? src.length : j + 1; quoted = true; }
+      else { while (i < src.length && !/[\s;&|<>()]/.test(src[i])) { if (src[i] === '\\') { quoted = true; i++; } delim += src[i++]; } }
+      if (!delim) throw new ShellError("bash: syntax error near unexpected token `newline'", 2);
+      const part = {t: 'heredoc', body: '', quoted};
+      toks.push({type: 'word', parts: [part], raw: delim});
+      pending.push({delim, strip: op === '<<-', part});
+     }
+     if (op === '\n' && pending.length) readHeredocs();
+     continue;
+    }
    }
    if (parts && '|&;<>()\n'.includes(ch)) { end(); continue; }
    lit(ch, false); raw += ch; i++;
   }
   end();
+  if (pending.length) readHeredocs();
   return toks;
  }
 
@@ -127,7 +160,7 @@
    const items = [];
    for (;;) {
     while (isOp('\n') || isOp(';')) i++;
-    if (!peek() || stops.some(isKw) || isOp(')')) break;
+    if (!peek() || stops.some(isKw) || isOp(')') || isOp(';;')) break;
     const node = andOr(stops);
     let sep = ';';
     if (isOp(';') || isOp('\n') || isOp('&')) sep = next().v;
@@ -147,7 +180,7 @@
    return cmds.length > 1 || bang ? {k: 'pipe', bang, cmds} : cmds[0];
   }
   function redirs(node) {
-   while (peek() && peek().type === 'op' && ['>', '>>', '<', '2>', '2>>', '&>', '&>>', '2>&1', '>&2'].includes(peek().v)) {
+   while (peek() && peek().type === 'op' && ['>', '>>', '<', '<<', '<<-', '2>', '2>>', '&>', '&>>', '2>&1', '>&2'].includes(peek().v)) {
     const op = next().v;
     if (op === '2>&1' || op === '>&2') { node.redirs.push({op}); continue; }
     const t = next(); if (!t || t.type !== 'word') throw new ShellError(`bash: syntax error near unexpected token \`${t ? t.v : 'newline'}'`, 2);
@@ -157,6 +190,49 @@
   }
   function command(stops) {
    const kw = wordText(peek());
+   if (peek()?.type === 'arith') return redirs({k: 'arithcmd', v: next().v, redirs: []});
+   // funções: nome() { ...; }  ou  function nome { ...; }
+   const fname = kw === 'function' ? wordText(toks[i + 1]) : kw;
+   if (kw === 'function' || (kw && toks[i + 1]?.type === 'op' && toks[i + 1].v === '(' && toks[i + 2]?.type === 'op' && toks[i + 2].v === ')')) {
+    if (!fname || !/^[A-Za-z_][\w-]*$/.test(fname)) throw new ShellError(`bash: \`${fname ?? ''}': not a valid identifier`, 2);
+    i += kw === 'function' ? 2 : 1;
+    if (isOp('(')) { i++; if (!isOp(')')) throw new ShellError("bash: syntax error near unexpected token `('", 2); i++; }
+    while (isOp('\n')) i++;
+    const body = command(stops);
+    return {k: 'func', name: fname, body, redirs: []};
+   }
+   if (kw === 'case') {
+    i++; const w = next(); if (!w || w.type !== 'word') throw new ShellError('bash: syntax error near unexpected token `newline\'', 2);
+    while (isOp('\n')) i++;
+    expectKw('in');
+    const clauses = [];
+    for (;;) {
+     while (isOp('\n') || isOp(';')) i++;
+     if (isKw('esac')) { i++; break; }
+     if (!peek()) throw new ShellError("bash: syntax error: unexpected end of file (faltou o esac)", 2);
+     if (isOp('(')) i++;
+     const pats = [];
+     for (;;) { const t = next(); if (!t || t.type !== 'word') throw new ShellError(`bash: syntax error near unexpected token \`${t ? (t.v ?? t.raw) : 'newline'}'`, 2); pats.push(t.parts); if (isOp('|')) { i++; continue; } break; }
+     if (!isOp(')')) throw new ShellError(`bash: syntax error near unexpected token \`${peek() ? (peek().v ?? peek().raw) : 'newline'}'`, 2);
+     i++;
+     const body = list(['esac']);
+     clauses.push([pats, body]);
+     if (isOp(';;')) { i++; continue; }
+     while (isOp('\n')) i++;
+     if (!isKw('esac')) throw new ShellError("bash: syntax error: faltou ;; no case", 2);
+    }
+    return redirs({k: 'case', word: w.parts, clauses, redirs: []});
+   }
+   if (kw === '[[') {
+    i++; const items = [];
+    for (;;) {
+     const t = peek();
+     if (!t || (t.type === 'op' && t.v === '\n')) throw new ShellError("bash: syntax error: faltou ]]", 2);
+     if (wordText(t) === ']]') { i++; break; }
+     items.push(t.type === 'op' ? {op: t.v} : {w: t.parts, raw: t.raw}); i++;
+    }
+    return redirs({k: 'dbracket', items, redirs: []});
+   }
    if (kw === 'if') {
     i++; const clauses = []; let otherwise = null;
     const cond = list(['then']); expectKw('then'); const body = list(['elif', 'else', 'fi']); clauses.push([cond, body]);
@@ -166,6 +242,13 @@
      expectKw('fi'); break;
     }
     return redirs({k: 'if', clauses, otherwise, redirs: []});
+   }
+   if (kw === 'for' && toks[i + 1]?.type === 'arith') {
+    i++; const parts = next().v.split(';');
+    if (parts.length !== 3) throw new ShellError('bash: syntax error: for (( início; condição; passo ))', 2);
+    if (isOp(';')) i++;
+    expectKw('do'); const body = list(['done']); expectKw('done');
+    return redirs({k: 'cfor', init: parts[0], cond: parts[1], step: parts[2], body, redirs: []});
    }
    if (kw === 'for') {
     i++; const v = next(); const name = wordText(v);
@@ -182,16 +265,16 @@
    }
    if (kw === '{') { i++; const body = list(['}']); expectKw('}'); return redirs({k: 'group', body, redirs: []}); }
    if (isOp('(')) { i++; const body = list([]); if (!isOp(')')) throw new ShellError("bash: syntax error: faltou ')'", 2); i++; return redirs({k: 'subshell', body, redirs: []}); }
-   if (kw && ['then', 'elif', 'else', 'fi', 'do', 'done', 'in', '}'].includes(kw)) throw new ShellError(`bash: syntax error near unexpected token \`${kw}'`, 2);
+   if (kw && ['then', 'elif', 'else', 'fi', 'do', 'done', 'in', '}', 'esac'].includes(kw)) throw new ShellError(`bash: syntax error near unexpected token \`${kw}'`, 2);
    const node = {k: 'simple', assigns: [], words: [], redirs: []};
    for (;;) {
     const t = peek();
     if (!t) break;
     if (t.type === 'op') {
-     if (['>', '>>', '<', '2>', '2>>', '&>', '&>>', '2>&1', '>&2'].includes(t.v)) { redirs(node); continue; }
-     if (t.v === '(' && node.words.length === 1) throw new ShellError('bash: funções não são suportadas neste terminal', 2);
+     if (['>', '>>', '<', '<<', '<<-', '2>', '2>>', '&>', '&>>', '2>&1', '>&2'].includes(t.v)) { redirs(node); continue; }
      break;
     }
+    if (t.type !== 'word') break;
     const m = !node.words.length && t.parts[0].t === 'lit' && !t.parts[0].q && /^([A-Za-z_]\w*)=/.exec(t.parts[0].v);
     if (m) { i++; const rest = [{...t.parts[0], v: t.parts[0].v.slice(m[0].length)}, ...t.parts.slice(1)].filter(p => !(p.t === 'lit' && p.v === '' && !p.q)); node.assigns.push([m[1], rest]); continue; }
     node.words.push(next().parts);
@@ -208,14 +291,29 @@
 
  /* ---------- aritmética $(( )) ---------- */
  function arith(expr, sh) {
-  const src = expr.replace(/\$\{?([A-Za-z_]\w*)\}?/g, (_, n) => sh.vars[n] ?? '0');
-  const toks = src.match(/\d+|[A-Za-z_]\w*|\*\*|<=|>=|==|!=|&&|\|\||[-+*/%()<>!]/g) || [];
+  const src = expr.replace(/\$\{?([A-Za-z_]\w*|[0-9#?])\}?/g, (_, n) => /^[A-Za-z_]/.test(n) ? (sh.vars[n] ?? '0') : (sh.getVar(n) || '0'));
+  const toks = src.match(/\d+|[A-Za-z_]\w*|\*\*|\+\+|--|\+=|-=|\*=|\/=|%=|<=|>=|==|!=|&&|\|\||[-+*/%()<>!=?:]/g) || [];
   let i = 0;
   const val = t => /^\d+$/.test(t) ? parseInt(t, 10) : parseInt(sh.vars[t] ?? '0', 10) || 0;
+  const isVar = t => /^[A-Za-z_]\w*$/.test(t || '');
+  const set = (n, v) => { sh.vars[n] = String(v); return v; };
+  function assign() {
+   if (isVar(toks[i]) && ['=', '+=', '-=', '*=', '/=', '%='].includes(toks[i + 1])) {
+    const name = toks[i], op = toks[i + 1]; i += 2;
+    const r = assign(), c = val(name);
+    if ((op === '/=' || op === '%=') && r === 0) throw new ShellError(`bash: ${expr}: division by 0`);
+    return set(name, {'=': r, '+=': c + r, '-=': c - r, '*=': c * r, '/=': Math.trunc(c / r), '%=': c % r}[op]);
+   }
+   const c = expr2(0);
+   if (toks[i] === '?') { i++; const a = assign(); if (toks[i++] !== ':') throw new ShellError(`bash: ${expr}: syntax error in expression`); const b = assign(); return c ? a : b; }
+   return c;
+  }
   const prec = {'||': 1, '&&': 2, '==': 3, '!=': 3, '<': 4, '>': 4, '<=': 4, '>=': 4, '+': 5, '-': 5, '*': 6, '/': 6, '%': 6, '**': 7};
   function unary() {
    const t = toks[i++];
-   if (t === '(') { const v = expr2(0); if (toks[i++] !== ')') throw new ShellError(`bash: ${expr}: syntax error in expression`); return v; }
+   if ((t === '++' || t === '--') && isVar(toks[i])) { const n = toks[i++]; return set(n, val(n) + (t === '++' ? 1 : -1)); }
+   if (isVar(t) && (toks[i] === '++' || toks[i] === '--')) { const old = val(t); set(t, old + (toks[i++] === '++' ? 1 : -1)); return old; }
+   if (t === '(') { const v = assign(); if (toks[i++] !== ')') throw new ShellError(`bash: ${expr}: syntax error in expression`); return v; }
    if (t === '-') return -unary(); if (t === '+') return unary(); if (t === '!') return unary() ? 0 : 1;
    if (t === undefined) throw new ShellError(`bash: ${expr}: syntax error: operand expected`);
    return val(t);
@@ -231,7 +329,7 @@
    return left;
   }
   if (!toks.length) return 0;
-  const v = expr2(0); if (i < toks.length) throw new ShellError(`bash: ${expr}: syntax error in expression (error token is "${toks.slice(i).join(' ')}")`);
+  const v = assign(); if (i < toks.length) throw new ShellError(`bash: ${expr}: syntax error in expression (error token is "${toks.slice(i).join(' ')}")`);
   return v;
  }
 
@@ -247,6 +345,19 @@
    else re += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
   }
   return new RegExp('^' + re + '$');
+ }
+ // Padrão de shell (case, [[ == ]], ${v%pat}) como expressão regular, podendo casar "/" também.
+ function patRe(pat, {anchor = true, lazy = false} = {}) {
+  let re = '';
+  for (let k = 0; k < pat.length; k++) {
+   const ch = pat[k];
+   if (ch === '\\' && k + 1 < pat.length) { re += pat[++k].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); continue; }
+   if (ch === '*') re += lazy ? '[\\s\\S]*?' : '[\\s\\S]*';
+   else if (ch === '?') re += '[\\s\\S]';
+   else if (ch === '[' && pat.indexOf(']', k + 2) > k) { const end = pat.indexOf(']', k + 2); re += '[' + pat.slice(k + 1, end).replace(/^!/, '^').replace(/\\/g, '\\\\') + ']'; k = end; }
+   else re += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(anchor ? '^' + re + '$' : re);
  }
  function glob(sh, pattern) {
   const abs = pattern.startsWith('/'), segs = split(pattern);
@@ -267,8 +378,9 @@
 
  /* ---------- shell ---------- */
  class Shell {
-  constructor({fs, cwd = HOME, vars = {}, stdinLines = []} = {}) {
+  constructor({fs, cwd = HOME, vars = {}, stdinLines = [], funcs = null, pos = []} = {}) {
    this.fs = fs || seedFS();
+   this.funcs = funcs || {}; this.pos = pos; this.frames = [];
    this.cwd = cwd;
    this.vars = {HOME, USER, PWD: cwd, SHELL: '/bin/bash', PATH: '/usr/local/bin:/usr/bin:/bin', HOSTNAME: HOST, ...vars};
    this.status = 0; this.steps = 0; this.history = []; this.stdinLines = [...stdinLines]; this.tty = false; this.clearRequested = false;
@@ -282,6 +394,7 @@
    try { const ast = parse(src); this.execList(ast, io); }
    catch (e) {
     if (e instanceof ExitSignal) this.status = e.code;
+    else if (e instanceof ReturnSignal) this.status = e.code;
     else if (e instanceof FlowSignal) this.status = 0;
     else if (e instanceof ShellError) { io.err(e.message.replace(/\n?$/, '\n')); this.status = e.code; }
     else throw e;
@@ -296,16 +409,26 @@
     const b = p.v; let m;
     if ((m = /^#([A-Za-z_]\w*)$/.exec(b))) return String((this.vars[m[1]] ?? '').length);
     if ((m = /^([A-Za-z_]\w*):-(.*)$/.exec(b))) return this.vars[m[1]] ? this.vars[m[1]] : m[2];
-    if ((m = /^([A-Za-z_]\w*|[0-9?#$])$/.exec(b))) return this.getVar(m[1]);
+    if ((m = /^([A-Za-z_]\w*|[0-9?#$@*])$/.exec(b))) return this.getVar(m[1]);
+    if ((m = /^([A-Za-z_]\w*|[0-9])(\^\^|,,|\^|,)$/.exec(b))) { const v = this.getVar(m[1]); return m[2] === '^^' ? v.toUpperCase() : m[2] === ',,' ? v.toLowerCase() : m[2] === '^' ? v.charAt(0).toUpperCase() + v.slice(1) : v.charAt(0).toLowerCase() + v.slice(1); }
+    if ((m = /^([A-Za-z_]\w*|[0-9]):\s*(-?\d+)(?::(-?\d+))?$/.exec(b))) { const v = this.getVar(m[1]); let off = +m[2]; if (off < 0) off = Math.max(0, v.length + off); if (m[3] === undefined) return v.slice(off); const len = +m[3]; return len < 0 ? v.slice(off, v.length + len) : v.slice(off, off + len); }
+    if ((m = /^([A-Za-z_]\w*|[0-9])(%%|%|##|#)(.*)$/.exec(b))) {
+     const v = this.getVar(m[1]), pat = this.expandOne([{t: 'lit', v: m[3], q: false}]), re = patRe(pat);
+     if (m[2] === '#' || m[2] === '##') { const order = [...Array(v.length + 1).keys()]; if (m[2] === '##') order.reverse(); for (const k of order) if (re.test(v.slice(0, k))) return v.slice(k); return v; }
+     const order = [...Array(v.length + 1).keys()].reverse(); if (m[2] === '%%') order.reverse(); for (const k of order) if (re.test(v.slice(k))) return v.slice(0, k); return v;
+    }
+    if ((m = /^([A-Za-z_]\w*|[0-9])(\/\/?)([^/]*)\/?(.*)$/.exec(b))) { const v = this.getVar(m[1]), re = patRe(m[3], {anchor: false}); return m[2] === '//' ? v.replace(new RegExp(re.source, 'g'), () => m[4]) : v.replace(re, () => m[4]); }
+    if ((m = /^([A-Za-z_]\w*):[=?+](.*)$/.exec(b))) { const v = this.vars[m[1]]; if (b.includes(':=')) { if (!v) this.vars[m[1]] = m[2]; return this.vars[m[1]]; } if (b.includes(':+')) return v ? m[2] : ''; if (!v) throw new ShellError(`bash: ${m[1]}: ${m[2] || 'parameter null or not set'}`); return v; }
     throw new ShellError(`bash: \${${b}}: bad substitution`);
    }
    if (p.t === 'arith') return String(arith(p.v, this));
    if (p.t === 'cmd') return this.substitute(p.v);
    return '';
   }
-  getVar(n) { if (n === '?') return String(this.status); if (n === '$') return '4242'; if (n === '#') return '0'; if (n === '0') return 'bash'; if (/^[1-9@*!]$/.test(n)) return ''; return this.vars[n] ?? ''; }
+  getVar(n) { if (n === '?') return String(this.status); if (n === '$') return '4242'; if (n === '#') return String(this.pos.length); if (n === '0') return this.script || 'bash'; if (n === '@' || n === '*') return this.pos.join(' '); if (/^[1-9]$/.test(n)) return this.pos[+n - 1] ?? ''; if (n === '!') return ''; return this.vars[n] ?? ''; }
+  child(extra = {}) { const sub = new Shell({fs: this.fs, cwd: this.cwd, vars: {...this.vars}, funcs: this.funcs, pos: this.pos, ...extra}); sub.steps = this.steps; sub.stdinLines = this.stdinLines; sub.script = this.script; return sub; }
   substitute(src) {
-   const sub = new Shell({fs: this.fs, cwd: this.cwd, vars: {...this.vars}}); sub.steps = this.steps; sub.stdinLines = this.stdinLines;
+   const sub = this.child();
    let out = '';
    try { const ast = parse(src); sub.execList(ast, {stdin: '', out: s => { out += s; }, err: s => this._err?.(s)}); }
    catch (e) { if (e instanceof ShellError) this._err?.(e.message + '\n'); else if (!(e instanceof ExitSignal)) throw e; }
@@ -317,6 +440,7 @@
    const fields = [['', false, false]]; // [texto, temAspas, globAtivo]
    if (parts[0] && parts[0].t === 'lit' && !parts[0].q && /^~(\/|$)/.test(parts[0].v)) parts = [{...parts[0], v: this.vars.HOME + parts[0].v.slice(1)}, ...parts.slice(1)];
    for (const p of parts) {
+    if (p.t === 'var' && p.v === '@' && p.q && parts.length === 1) { if (!this.pos.length) return []; fields.pop(); for (const a of this.pos) fields.push([a, true, false]); continue; }
     const v = this.expandPart(p);
     if (p.q || p.t === 'lit') {
      const f = fields[fields.length - 1]; f[0] += v; if (p.q) f[1] = true; else if (hasGlob(v)) f[2] = true;
@@ -337,6 +461,17 @@
    return out;
   }
   expandOne(parts) { return parts.map(p => this.expandPart(p)).join(''); }
+  // Corpo de here-doc sem aspas no delimitador: troca $VAR, $(...) e $((...)) como num texto entre aspas duplas.
+  expandHeredoc(text) {
+   let out = '';
+   for (let k = 0; k < text.length;) {
+    const ch = text[k];
+    if (ch === '\\' && '$`\\'.includes(text[k + 1] ?? '')) { out += text[k + 1]; k += 2; continue; }
+    if (ch === '$') { const [p, e] = readDollar(text, k, true); out += this.expandPart(p); k = e; continue; }
+    out += ch; k++;
+   }
+   return out;
+  }
   /* execução */
   execList(list, io) { for (const {node} of list.items) this.exec(node, io); return this.status; }
   exec(node, io) {
@@ -384,13 +519,61 @@
      this.status = last; return last;
     });
     case 'group': return this.withRedirs(node, io, io2 => this.execList(node.body, io2));
+    case 'func': this.funcs[node.name] = node.body; this.status = 0; return 0;
+    case 'arithcmd': return this.withRedirs(node, io, () => { try { this.status = arith(node.v, this) ? 0 : 1; } catch (e) { if (!(e instanceof ShellError)) throw e; io.err(e.message + '\n'); this.status = 1; } return this.status; });
+    case 'cfor': return this.withRedirs(node, io, io2 => {
+     let n = 0; this.status = 0;
+     if (node.init.trim()) arith(node.init, this);
+     for (;;) {
+      if (node.cond.trim() && !arith(node.cond, this)) break;
+      if (++n > LIMIT_LOOP) throw new ShellError('bash: laço interrompido: voltas demais', 130);
+      try { this.execList(node.body, io2); } catch (e) { if (e instanceof FlowSignal) { if (e.kind === 'break') break; } else throw e; }
+      if (node.step.trim()) arith(node.step, this);
+     }
+     return this.status;
+    });
+    case 'case': return this.withRedirs(node, io, io2 => {
+     const v = this.expandOne(node.word);
+     for (const [pats, body] of node.clauses) if (pats.some(p => patRe(this.expandOne(p)).test(v))) return this.execList(body, io2);
+     this.status = 0; return 0;
+    });
+    case 'dbracket': return this.withRedirs(node, io, io2 => {
+     try { this.status = this.dbracket(node.items) ? 0 : 1; } catch (e) { if (!(e instanceof ShellError)) throw e; io2.err(e.message + '\n'); this.status = 2; }
+     return this.status;
+    });
     case 'subshell': return this.withRedirs(node, io, io2 => {
-     const sub = new Shell({fs: this.fs, cwd: this.cwd, vars: {...this.vars}}); sub.steps = this.steps; sub.stdinLines = this.stdinLines;
+     const sub = this.child();
      try { sub.execList(node.body, io2); } catch (e) { if (!(e instanceof ExitSignal)) throw e; sub.status = e.code; }
      this.steps = sub.steps; this.status = sub.status; return this.status;
     });
     case 'simple': return this.execSimple(node, io);
    }
+  }
+  // [[ ... ]]: &&, ||, !, parênteses, ==/!= com padrão, =~ com regex e os testes de sempre.
+  dbracket(items) {
+   let k = 0;
+   const isOp = v => items[k] && items[k].op === v;
+   const word = it => it.w ? this.expandOne(it.w) : it.op;
+   const or = () => { let v = and(); while (isOp('||')) { k++; const r = and(); v = v || r; } return v; };
+   const and = () => { let v = not(); while (isOp('&&')) { k++; const r = not(); v = v && r; } return v; };
+   const not = () => { if (items[k]?.w && word(items[k]) === '!') { k++; return !not(); } return prim(); };
+   const prim = () => {
+    if (isOp('(')) { k++; const v = or(); if (!isOp(')')) throw new ShellError('bash: syntax error in conditional expression', 2); k++; return v; }
+    const args = [], raws = [];
+    while (k < items.length && !isOp('&&') && !isOp('||') && !isOp(')')) { const it = items[k++]; args.push(it.op === '<' || it.op === '>' ? it.op : word(it)); raws.push(it.raw || it.op); }
+    if (args.length === 3 && ['==', '=', '!='].includes(args[1])) { const quoted = /^["']/.test(raws[2] || ''); const hit = quoted ? args[0] === args[2] : patRe(args[2]).test(args[0]); return args[1] === '!=' ? !hit : hit; }
+    if (args.length === 3 && args[1] === '=~') { try { return new RegExp(args[2]).test(args[0]); } catch { return false; } }
+    return testExpr.call(this, args, {err: () => {}}, '[[') === 0;
+   };
+   const v = or();
+   if (k < items.length) throw new ShellError('bash: syntax error in conditional expression', 2);
+   return v;
+  }
+  callFunc(name, args, io) {
+   const savedPos = this.pos; this.pos = args; this.frames.push({});
+   try { this.exec(this.funcs[name], io); return this.status; }
+   catch (e) { if (e instanceof ReturnSignal) { this.status = e.code; return e.code; } throw e; }
+   finally { const fr = this.frames.pop(); for (const [n, v] of Object.entries(fr)) { if (v === undefined) delete this.vars[n]; else this.vars[n] = v; } this.pos = savedPos; }
   }
   withRedirs(node, io, fn) {
    if (!node.redirs.length) return fn(io);
@@ -405,6 +588,7 @@
    for (const r of redirs) {
     if (r.op === '2>&1') { errToOut = true; continue; }
     if (r.op === '>&2') { toErr = true; continue; }
+    if (r.op === '<<' || r.op === '<<-') { const h = r.target[0]; const body = h.quoted ? h.body : this.expandHeredoc(h.body); stdin = body; rd = {buf: body}; continue; }
     const target = this.expandOne(r.target);
     const abs = normalize(this.cwd, target, this.vars.HOME);
     if (r.op === '<') {
@@ -455,6 +639,7 @@
   }
   call(name, args, io) {
    if (name.includes('/')) return this.runScript(name, args, io, true);
+   if (Object.hasOwn(this.funcs, name)) return this.callFunc(name, args, io);
    const fn = COMMANDS[name];
    if (!fn) { io.err(`bash: ${name}: command not found\n`); return 127; }
    return fn.call(this, args, io) ?? 0;
@@ -464,11 +649,9 @@
    if (!n) { io.err(`bash: ${path}: No such file or directory\n`); return 127; }
    if (n.t === 'd') { io.err(`bash: ${path}: Is a directory\n`); return 126; }
    if (needExec && !(n.m & 0o100)) { io.err(`bash: ${path}: Permission denied\n`); return 126; }
-   const sub = new Shell({fs: this.fs, cwd: this.cwd, vars: {...this.vars}}); sub.steps = this.steps; sub.stdinLines = this.stdinLines;
-   args.forEach((a, k) => { sub.vars[String(k + 1)] = a; });
-   sub.getVar = function (v) { if (v === '#') return String(args.length); if (v === '@' || v === '*') return args.join(' '); if (v === '0') return path; return Shell.prototype.getVar.call(this, v); };
-   try { const ast = parse(n.d); sub.execList(ast, {stdin: io.stdin, out: io.out, err: io.err}); }
-   catch (e) { if (e instanceof ExitSignal) sub.status = e.code; else if (e instanceof ShellError) { io.err(`${path}: ${e.message.replace(/^bash: /, '')}\n`); sub.status = e.code; } else if (!(e instanceof FlowSignal)) throw e; }
+   const sub = this.child({pos: args, funcs: {}}); sub.script = path;
+   try { const ast = parse(n.d); sub.execList(ast, {stdin: io.stdin, rd: io.rd, out: io.out, err: io.err}); }
+   catch (e) { if (e instanceof ExitSignal || e instanceof ReturnSignal) sub.status = e.code; else if (e instanceof ShellError) { io.err(`${path}: ${e.message.replace(/^bash: /, '')}\n`); sub.status = e.code; } else if (!(e instanceof FlowSignal)) throw e; }
    this.steps = sub.steps;
    return sub.status;
   }
@@ -538,7 +721,7 @@
  }
  const DATE = 'Sat Dec  5 10:00:00 -03 2026';
  const HELP = {
-  pt: 'Comandos disponíveis: pwd ls cd mkdir rmdir touch rm cp mv cat echo printf head tail wc grep sort uniq cut tr tee find chmod seq basename dirname date whoami hostname clear history help test [ read export unset true false exit sleep which man\nTambém: | > >> < 2> && || ; $VAR $(...) $((...)) if/then/else/fi for/do/done while/do/done ./script.sh bash script.sh',
+  pt: 'Comandos disponíveis: pwd ls cd mkdir rmdir touch rm cp mv cat echo printf head tail wc grep sort uniq cut tr tee find chmod seq sed awk basename dirname date whoami hostname clear history help test [ [[ read export unset local return shift true false exit sleep which man\nTambém: | > >> < 2> && || ; $VAR ${VAR...} $1 $# $@ $(...) $((...)) (( )) if/then/else/fi for/do/done while/do/done case/esac funções nome() { } ./script.sh bash script.sh',
  };
 
  const COMMANDS = {
@@ -696,7 +879,14 @@
    if (pattern === undefined) { io.err('Usage: grep [OPTION]... PATTERNS [FILE]...\n'); return 2; }
    const re = toRegex(pattern, {i: f.i, E: f.E, F: f.F, w: f.w});
    let found = false, out = '', status = 0;
-   const its = inputs(this, 'grep', rest, io), many = rest.length > 1;
+   if (f.r || f.R) {
+    const files = [];
+    const walk = (path, n) => { if (n.t === 'f') { files.push(path); return; } for (const c of Object.keys(n.c).sort()) walk(path.endsWith('/') ? path + c : path + '/' + c, n.c[c]); };
+    for (const s of rest.length ? rest : ['.']) { const n = this.node(s); if (!n) { io.err(`grep: ${s}: No such file or directory\n`); status = 2; continue; } walk(s === '.' && !rest.length ? '' : s, n); }
+    rest.length = 0; rest.push(...files.map(x => x.replace(/^\//, '')));
+    if (!rest.length) return status || 1;
+   }
+   const its = inputs(this, 'grep', rest, io), many = rest.length > 1 || !!(f.r || f.R);
    for (const it of its) {
     if (!it) { status = 2; continue; }
     let count = 0;
@@ -816,6 +1006,15 @@
   true() { return 0; },
   false() { return 1; },
   exit(args) { throw new ExitSignal(args[0] === undefined ? this.status : (parseInt(args[0], 10) & 255)); },
+  return(args, io) { if (!this.frames.length) { io.err("bash: return: can only `return' from a function or sourced script\n"); return 2; } throw new ReturnSignal(args[0] === undefined ? this.status : (parseInt(args[0], 10) & 255)); },
+  local(args, io) {
+   const fr = this.frames[this.frames.length - 1];
+   if (!fr) { io.err('bash: local: can only be used in a function\n'); return 1; }
+   for (const a of args) { const m = /^([A-Za-z_]\w*)(?:=(.*))?$/s.exec(a); if (!m) continue; if (!(m[1] in fr)) fr[m[1]] = this.vars[m[1]]; this.vars[m[1]] = m[2] ?? ''; }
+  },
+  shift(args) { const n = args[0] === undefined ? 1 : parseInt(args[0], 10); if (n > this.pos.length) return 1; this.pos = this.pos.slice(n); },
+  sed(args, io) { return sed.call(this, args, io); },
+  awk(args, io) { return awk.call(this, args, io); },
   break() { throw new FlowSignal('break'); },
   continue() { throw new FlowSignal('continue'); },
   export(args) { for (const a of args) { const m = /^([A-Za-z_]\w*)=(.*)$/s.exec(a); if (m) this.vars[m[1]] = m[2]; } },
@@ -833,7 +1032,7 @@
   test(args, io) { return testExpr.call(this, args, io); },
   '['(args, io) { if (args[args.length - 1] !== ']') { io.err("bash: [: missing `]'\n"); return 2; } return testExpr.call(this, args.slice(0, -1), io, '['); },
   '[['(args, io) { if (args[args.length - 1] !== ']]') { io.err("bash: [[: missing `]]'\n"); return 2; } return testExpr.call(this, args.slice(0, -1), io, '[['); },
-  bash(args, io) { if (!args.length) { io.err('bash: este terminal já é o bash\n'); return 0; } return this.runScript(args[0], args.slice(1), io, false); },
+  bash(args, io) { if (!args.length) { io.err('bash: este terminal já é o bash\n'); return 0; } if (args[0] === '-c') { const sub = this.child({pos: args.slice(2)}); try { sub.execList(parse(args[1] || ''), io); } catch (e) { if (e instanceof ExitSignal) sub.status = e.code; else throw e; } this.steps = sub.steps; return sub.status; } return this.runScript(args[0], args.slice(1), io, false); },
   sh(args, io) { return COMMANDS.bash.call(this, args, io); },
   source(args, io) {
    const n = this.node(args[0] || ''); if (!n || n.t !== 'f') { io.err(`bash: ${args[0]}: No such file or directory\n`); return 1; }
@@ -844,6 +1043,210 @@
   sudo(args, io) { io.err('sudo: aqui tu já tem tudo o que precisa; roda o comando sem sudo.\n'); return 1; },
  };
  COMMANDS['.'] = COMMANDS.source;
+ /* ---------- sed (substituir, apagar e imprimir linhas) ---------- */
+ function sed(args, io) {
+  const scripts = []; let quiet = false, ext = false, inPlace = false; const files = [];
+  for (let k = 0; k < args.length; k++) {
+   const a = args[k];
+   if (a === '-n') quiet = true; else if (a === '-E' || a === '-r') ext = true; else if (a === '-i') inPlace = true;
+   else if (a === '-e') scripts.push(args[++k] ?? ''); else if (/^-[nEri]+$/.test(a)) { quiet ||= a.includes('n'); ext ||= /[Er]/.test(a); inPlace ||= a.includes('i'); }
+   else if (!scripts.length && !files.length) scripts.push(a); else files.push(a);
+  }
+  if (!scripts.length) { io.err('Usage: sed [OPTION]... {script-only-if-no-other-script} [input-file]...\n'); return 1; }
+  const cmds = [];
+  const src = scripts.join('\n');
+  let k = 0;
+  const readRe = (delim) => { let r = ''; k++; while (k < src.length && src[k] !== delim) { if (src[k] === '\\' && src[k + 1] === delim) { r += delim; k += 2; continue; } if (src[k] === '\\') { r += src[k] + (src[k + 1] ?? ''); k += 2; continue; } r += src[k++]; } k++; return r; };
+  const addr = () => { if (/\d/.test(src[k])) { let n = ''; while (/\d/.test(src[k])) n += src[k++]; return {n: +n}; } if (src[k] === '$') { k++; return {last: true}; } if (src[k] === '/') return {re: toRegex(readRe('/'), {E: ext})}; return null; };
+  while (k < src.length) {
+   while (k < src.length && /[\s;]/.test(src[k])) k++;
+   if (k >= src.length) break;
+   const a1 = addr(); let a2 = null;
+   if (a1 && src[k] === ',') { k++; a2 = addr(); }
+   const c = src[k++];
+   if (c === 's') {
+    const d = src[k]; const re = readRe(d); k--; const rp = readRe(d); let flags = '';
+    while (k < src.length && /[gip0-9]/.test(src[k])) flags += src[k++];
+    let rx; try { rx = toRegex(re, {E: ext, i: flags.includes('i')}); } catch { io.err('sed: -e expression #1: invalid regex\n'); return 1; }
+    cmds.push({a1, a2, c, rx: new RegExp(rx.source, rx.flags + (flags.includes('g') ? 'g' : '')), rp, p: flags.includes('p')});
+   } else if (c === 'd' || c === 'p' || c === 'q') cmds.push({a1, a2, c});
+   else { io.err(`sed: -e expression #1, char ${k}: unknown command: \`${c}'\n`); return 1; }
+  }
+  const run = text => {
+   const ls = lines(text), out = [];
+   const ranges = cmds.map(() => ({on: false}));
+   for (let n = 1; n <= ls.length; n++) {
+    let line = ls[n - 1], del = false, stop = false;
+    const isLast = n === ls.length;
+    const hit = (a, l) => a.n !== undefined ? n === a.n : a.last ? isLast : a.re.test(l);
+    for (let j = 0; j < cmds.length && !del; j++) {
+     const cm = cmds[j]; let m;
+     if (!cm.a1) m = true;
+     else if (!cm.a2) m = hit(cm.a1, line);
+     else { const r = ranges[j]; if (!r.on) { if (hit(cm.a1, line)) { r.on = true; m = true; if (cm.a2.n !== undefined && cm.a2.n <= n) r.on = false; } else m = false; } else { m = true; if (hit(cm.a2, line)) r.on = false; } }
+     if (!m) continue;
+     if (cm.c === 'd') del = true;
+     else if (cm.c === 'p') out.push(line);
+     else if (cm.c === 'q') stop = true;
+     else { const before = line; line = line.replace(cm.rx, (...g) => cm.rp.replace(/\\(\d)|&|\\n|\\&/g, (t, d) => t === '&' ? g[0] : t === '\\&' ? '&' : t === '\\n' ? '\n' : (g[+d] ?? ''))); if (cm.p && line !== before) out.push(line); }
+    }
+    if (!del && !quiet) out.push(line);
+    if (stop) break;
+   }
+   return join(out);
+  };
+  let status = 0, all = '';
+  for (const it of inputs(this, 'sed', files, io)) {
+   if (!it) { status = 2; continue; }
+   const r = run(it.text);
+   if (inPlace && it.name) this.node(it.name).d = r; else all += r;
+  }
+  io.out(all); return status;
+ }
+
+ /* ---------- awk (o essencial: colunas, padrões, somas, BEGIN/END) ---------- */
+ function awk(args, io) {
+  let fs = null, prog = null; const files = [], vars = {};
+  for (let k = 0; k < args.length; k++) {
+   const a = args[k];
+   if (a === '-F') fs = args[++k]; else if (a.startsWith('-F')) fs = a.slice(2);
+   else if (a === '-v') { const m = /^(\w+)=(.*)$/.exec(args[++k] || ''); if (m) vars[m[1]] = m[2]; }
+   else if (prog === null) prog = a; else files.push(a);
+  }
+  if (prog === null) { io.err('usage: awk [-F value] [-v var=value] [program] [file ...]\n'); return 2; }
+  if (fs === 't' || fs === '\\t') fs = '\t';
+  // léxico
+  const T = []; let k = 0;
+  while (k < prog.length) {
+   const ch = prog[k];
+   if (/\s/.test(ch) && ch !== '\n') { k++; continue; }
+   if (ch === '\n' || ch === ';') { T.push({t: ';'}); k++; continue; }
+   if (ch === '"') { let s = ''; k++; while (k < prog.length && prog[k] !== '"') { if (prog[k] === '\\') { const n = prog[++k]; s += n === 'n' ? '\n' : n === 't' ? '\t' : n; k++; continue; } s += prog[k++]; } k++; T.push({t: 'str', v: s}); continue; }
+   if (ch === '/' && !['num', 'str', 'name', 'field', ')'].includes(T[T.length - 1]?.t)) { let s = ''; k++; while (k < prog.length && prog[k] !== '/') { if (prog[k] === '\\' && prog[k + 1] === '/') { s += '/'; k += 2; continue; } s += prog[k++]; } k++; T.push({t: 're', v: new RegExp(s)}); continue; }
+   if (/\d/.test(ch) || (ch === '.' && /\d/.test(prog[k + 1]))) { let s = ''; while (k < prog.length && /[\d.]/.test(prog[k])) s += prog[k++]; T.push({t: 'num', v: parseFloat(s)}); continue; }
+   if (/[A-Za-z_]/.test(ch)) { let s = ''; while (k < prog.length && /\w/.test(prog[k])) s += prog[k++]; T.push({t: 'name', v: s}); continue; }
+   const two = prog.slice(k, k + 2);
+   if (['==', '!=', '<=', '>=', '&&', '||', '++', '--', '+=', '-=', '*=', '/=', '%='].includes(two)) { T.push({t: two}); k += 2; continue; }
+   if ('{}()$,+-*/%<>!=~'.includes(ch)) { T.push({t: ch}); k++; continue; }
+   io.err(`awk: syntax error at source line 1: '${ch}'\n`); return 2;
+  }
+  let p = 0;
+  const peek = (o = 0) => T[p + o], eat = t => { if (peek()?.t !== t) throw new ShellError(`awk: syntax error at source line 1 (esperava ${t})`, 2); return T[p++]; };
+  const skipSemis = () => { while (peek()?.t === ';') p++; };
+  // expressões viram funções (ctx) => valor
+  const num = v => typeof v === 'number' ? v : (parseFloat(v) || 0);
+  const str = v => typeof v === 'number' ? (Number.isInteger(v) ? String(v) : String(+v.toPrecision(6))) : String(v);
+  const isNumStr = v => typeof v === 'number' || /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/.test(v);
+  function expr() { return ternaryOr(); }
+  function ternaryOr() { let l = andE(); while (peek()?.t === '||') { p++; const a = l, b = andE(); l = c => (truthy(a(c)) || truthy(b(c))) ? 1 : 0; } return l; }
+  function andE() { let l = matchE(); while (peek()?.t === '&&') { p++; const a = l, b = matchE(); l = c => (truthy(a(c)) && truthy(b(c))) ? 1 : 0; } return l; }
+  function matchE() { let l = cmp(); while (peek()?.t === '~' || (peek()?.t === '!' && peek(1)?.t === '~')) { const neg = peek().t === '!'; p += neg ? 2 : 1; const a = l, r = peek()?.t === 're' ? (x => () => x)(T[p++].v) : (e => c => new RegExp(str(e(c))))(cmp()); l = c => (r(c).test(str(a(c))) !== neg) ? 1 : 0; } return l; }
+  function cmp() {
+   const l = concat(); const op = peek()?.t;
+   if (['<', '>', '<=', '>=', '==', '!='].includes(op)) { p++; const r = concat(); return c => { const x = l(c), y = r(c); const both = isNumStr(x) && isNumStr(y); const a = both ? num(x) : str(x), b = both ? num(y) : str(y); return {'<': a < b, '>': a > b, '<=': a <= b, '>=': a >= b, '==': a === b, '!=': a !== b}[op] ? 1 : 0; }; }
+   return l;
+  }
+  const startsOperand = t => t && ['num', 'str', 'name', '$', '(', '!', '-', '++', '--'].includes(t.t) && !(t.t === 'name' && ['in'].includes(t.v));
+  function concat() { let l = add(); while (startsOperand(peek()) && peek().t !== '-' ) { const a = l, b = add(); l = c => str(a(c)) + str(b(c)); } return l; }
+  function add() { let l = mul(); while (peek()?.t === '+' || peek()?.t === '-') { const op = T[p++].t, a = l, b = mul(); l = c => op === '+' ? num(a(c)) + num(b(c)) : num(a(c)) - num(b(c)); } return l; }
+  function mul() { let l = unary(); while (['*', '/', '%'].includes(peek()?.t)) { const op = T[p++].t, a = l, b = unary(); l = c => { const x = num(a(c)), y = num(b(c)); if ((op === '/' || op === '%') && !y) throw new ShellError('awk: division by zero', 2); return op === '*' ? x * y : op === '/' ? x / y : x % y; }; } return l; }
+  function unary() { const t = peek()?.t; if (t === '!') { p++; const a = unary(); return c => truthy(a(c)) ? 0 : 1; } if (t === '-') { p++; const a = unary(); return c => -num(a(c)); } if (t === '+') { p++; const a = unary(); return c => num(a(c)); } return postfix(); }
+  function lvalue() {
+   if (peek()?.t === '$') { p++; const e = primaryNoPost(); return {get: c => c.field(num(e(c))), set: (c, v) => c.setField(num(e(c)), v)}; }
+   const n = eat('name').v; return {get: c => c.get(n), set: (c, v) => c.set(n, v)};
+  }
+  function postfix() {
+   const t = peek();
+   if (t?.t === '++' || t?.t === '--') { p++; const lv = lvalue(); return c => { const v = num(lv.get(c)) + (t.t === '++' ? 1 : -1); lv.set(c, v); return v; }; }
+   const save = p;
+   if (t?.t === 'name' && !['length'].includes(t.v) && peek(1)?.t !== '(' || t?.t === '$') {
+    const lv = lvalue(), op = peek()?.t;
+    if (op === '++' || op === '--') { p++; return c => { const v = num(lv.get(c)); lv.set(c, v + (op === '++' ? 1 : -1)); return v; }; }
+    if (['=', '+=', '-=', '*=', '/=', '%='].includes(op)) { p++; const r = expr(); return c => { const cur = lv.get(c), x = r(c); const v = op === '=' ? x : {'+=': num(cur) + num(x), '-=': num(cur) - num(x), '*=': num(cur) * num(x), '/=': num(cur) / num(x), '%=': num(cur) % num(x)}[op]; lv.set(c, v); return v; }; }
+    return c => lv.get(c);
+   }
+   p = save; return primaryNoPost();
+  }
+  function primaryNoPost() {
+   const t = T[p++];
+   if (!t) throw new ShellError('awk: syntax error at source line 1', 2);
+   if (t.t === 'num') return () => t.v;
+   if (t.t === 'str') return () => t.v;
+   if (t.t === 're') return c => t.v.test(c.field(0)) ? 1 : 0;
+   if (t.t === '(') { const e = expr(); eat(')'); return e; }
+   if (t.t === '$') { const e = primaryNoPost(); return c => c.field(num(e(c))); }
+   if (t.t === 'name') {
+    if (t.v === 'length') { if (peek()?.t === '(') { p++; const e = peek()?.t === ')' ? (c => c.field(0)) : expr(); eat(')'); return c => str(e(c)).length; } return c => c.field(0).length; }
+    if (['toupper', 'tolower', 'int', 'substr', 'index'].includes(t.v)) { eat('('); const a = [expr()]; while (peek()?.t === ',') { p++; a.push(expr()); } eat(')');
+     return c => { const v = a.map(f => f(c)); if (t.v === 'toupper') return str(v[0]).toUpperCase(); if (t.v === 'tolower') return str(v[0]).toLowerCase(); if (t.v === 'int') return Math.trunc(num(v[0])); if (t.v === 'index') return str(v[0]).indexOf(str(v[1])) + 1; const s0 = str(v[0]), st = Math.max(1, Math.round(num(v[1]))); return v.length > 2 ? s0.substr(st - 1, Math.max(0, Math.round(num(v[2])) - Math.max(0, 1 - Math.round(num(v[1]))))) : s0.substr(st - 1); }; }
+    return c => c.get(t.v);
+   }
+   throw new ShellError(`awk: syntax error at source line 1 near '${t.t === 'name' ? t.v : t.t}'`, 2);
+  }
+  const truthy = v => typeof v === 'number' ? v !== 0 : isNumStr(v) && v !== '' ? num(v) !== 0 : v !== '';
+  function stmt() {
+   const t = peek();
+   if (t?.t === '{') { p++; const body = block(); return body; }
+   if (t?.t === 'name' && (t.v === 'print' || t.v === 'printf')) {
+    p++; const parts = []; const paren = peek()?.t === '(' && t.v === 'printf';
+    if (paren) p++;
+    if (peek() && !['}', ';'].includes(peek().t) && !(paren && peek().t === ')')) { parts.push(expr()); while (peek()?.t === ',') { p++; parts.push(expr()); } }
+    if (paren) eat(')');
+    if (t.v === 'print') return c => c.out((parts.length ? parts.map(e => { const v = e(c); return typeof v === 'number' ? str(v) : v; }).join(c.get('OFS')) : c.field(0)) + '\n');
+    return c => { const v = parts.map(e => e(c)); c.out(printf(str(v[0] ?? ''), v.slice(1).map(x => typeof x === 'number' ? String(x) : x))); };
+   }
+   if (t?.t === 'name' && t.v === 'if') {
+    p++; eat('('); const cnd = expr(); eat(')'); skipSemis(); const a = stmt(); let b = null;
+    const save = p; skipSemis(); if (peek()?.t === 'name' && peek().v === 'else') { p++; skipSemis(); b = stmt(); } else p = save;
+    return c => { if (truthy(cnd(c))) a(c); else if (b) b(c); };
+   }
+   if (t?.t === 'name' && t.v === 'next') { p++; return () => { throw NEXT; }; }
+   const e = expr(); return c => { e(c); };
+  }
+  function block() { const list = []; for (;;) { skipSemis(); if (peek()?.t === '}') { p++; break; } if (!peek()) throw new ShellError('awk: syntax error: faltou }', 2); list.push(stmt()); } return c => { for (const s of list) s(c); }; }
+  const NEXT = {};
+  const rules = [];
+  try {
+   for (;;) {
+    skipSemis(); if (!peek()) break;
+    let kind = 'main', pat = null;
+    if (peek().t === 'name' && (peek().v === 'BEGIN' || peek().v === 'END')) kind = T[p++].v;
+    else if (peek().t !== '{') pat = expr();
+    skipSemis();
+    const action = peek()?.t === '{' ? (p++, block()) : null;
+    rules.push({kind, pat, action});
+   }
+  } catch (e) { if (e instanceof ShellError) { io.err(e.message + '\n'); return 2; } throw e; }
+  // execução
+  const g = {OFS: ' ', NR: 0, NF: 0, FS: fs ?? ' ', ...vars};
+  let fields = [''];
+  const split = line => g.FS === ' ' ? line.trim().split(/[ \t]+/).filter(Boolean) : line.split(g.FS.length === 1 ? g.FS : new RegExp(g.FS));
+  let out = '';
+  const ctx = {
+   get: n => n === 'NR' ? g.NR : n === 'NF' ? fields.length - 1 : g[n] ?? '',
+   set: (n, v) => { g[n] = v; },
+   field: i => i === 0 ? fields[0] : fields[i] ?? '',
+   setField: (i, v) => { fields[i] = str(v); if (i) fields[0] = fields.slice(1).join(g.OFS); },
+   out: s => { out += s; },
+  };
+  try {
+   for (const r of rules) if (r.kind === 'BEGIN') r.action?.(ctx);
+   if (rules.some(r => r.kind !== 'BEGIN')) {
+    let status = 0;
+    for (const it of inputs(this, 'awk', files, io)) {
+     if (!it) { status = 2; continue; }
+     for (const line of lines(it.text)) {
+      g.NR++; fields = [line, ...split(line)];
+      try { for (const r of rules) { if (r.kind !== 'main') continue; if (r.pat && !truthy(r.pat(ctx))) continue; if (r.action) r.action(ctx); else ctx.out(fields[0] + '\n'); } }
+      catch (e) { if (e !== NEXT) throw e; }
+     }
+    }
+    for (const r of rules) if (r.kind === 'END') r.action?.(ctx);
+    io.out(out); return status;
+   }
+  } catch (e) { io.out(out); if (e instanceof ShellError) { io.err(e.message + '\n'); return 2; } throw e; }
+  io.out(out); return 0;
+ }
  function headTail(cmd, args, io) {
   const {f, rest} = opts(args, 'n');
   const n = parseInt(f.n ?? '10', 10); let status = 0, out = '';
@@ -852,7 +1255,8 @@
    if (!it) { status = 1; return; }
    if (rest.length > 1) out += (k ? '\n' : '') + `==> ${it.name} <==\n`;
    const l = lines(it.text);
-   out += join(cmd === 'head' ? l.slice(0, n) : l.slice(Math.max(0, l.length - n)));
+   const from = cmd === 'tail' && String(f.n ?? '').startsWith('+');
+   out += join(cmd === 'head' ? l.slice(0, n) : from ? l.slice(Math.max(0, n - 1)) : l.slice(Math.max(0, l.length - n)));
   });
   io.out(out); return status;
  }

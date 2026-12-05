@@ -1080,6 +1080,63 @@ ls notas.txt
 echo $?
 ls nada 2> /dev/null
 echo $?`},
+  {n: 'sed', c: 'Texto', l: 2, k: ['sed'], s: ['Edita texto linha por linha: troca palavras (s/velho/novo/), apaga linhas (/padrão/d) e mostra só algumas (-n \'3p\'). Sem -i, o arquivo não muda.', 'Edits text line by line: replaces words (s/old/new/), deletes lines (/pattern/d) and prints only some (-n \'3p\'). Without -i, the file does not change.'],
+   f: {'-n': ['só mostra o que o comando mandar imprimir com p', 'prints only what the script prints with p'], '-i': ['muda o próprio arquivo', 'edits the file itself'], '-E': ['expressões regulares estendidas', 'extended regular expressions']},
+   x: c`
+sed 's/ERRO/FALHA/' log.txt
+sed '/INFO/d' log.txt
+sed -n '2p' notas.txt`},
+  {n: 'awk', c: 'Texto', l: 2, k: ['awk'], s: ['Lê cada linha separando as colunas em $1, $2… Filtra (\'$2 >= 7\'), mostra colunas ({print $1}) e soma valores, com o bloco END rodando no fim.', 'Reads each line splitting the columns into $1, $2… Filters (\'$2 >= 7\'), prints columns ({print $1}) and adds values, with the END block running at the end.'],
+   f: {'-F': ['escolhe o separador de colunas (-F, para CSV)', 'picks the column separator (-F, for CSV)'], '-F,': ['colunas separadas por vírgula', 'comma-separated columns'], '-v': ['cria uma variável antes de começar', 'creates a variable before starting']},
+   x: c`
+awk '{print $1}' notas.txt
+awk '$2 >= 7 {print $1}' notas.txt
+awk '{s += $2} END {print s / NR}' notas.txt`},
+  {n: 'função()', c: 'Scripts', l: 2, k: ['local', 'return'], s: ['nome() { ...; } cria um comando novo. Dentro, $1, $2 e $# são os argumentos; local cria variáveis só da função; return dá o código de saída (para devolver um valor, usa echo e $(nome)).', 'name() { ...; } creates a new command. Inside, $1, $2 and $# are the arguments; local creates function-only variables; return gives the exit status (to return a value, use echo and $(name)).'],
+   x: c`
+dobro() {
+  local r=$(( $1 * 2 ))
+  echo $r
+}
+dobro 4
+x=$(dobro 21)
+echo "x vale $x"`},
+  {n: '$1 $# $@', c: 'Scripts', l: 2, k: ['shift'], s: ['Argumentos de um script ou função: $1 é o primeiro, $2 o segundo, $# a quantidade e "$@" todos eles. shift descarta o $1 e anda a fila.', 'Arguments of a script or function: $1 is the first, $2 the second, $# the count and "$@" all of them. shift drops $1 and moves the queue.'],
+   x: c`
+mostrar() {
+  echo "vieram $#: $@"
+  echo "primeiro: $1"
+  shift
+  echo "depois do shift: $1"
+}
+mostrar ana bia caio`},
+  {n: 'case', c: 'Scripts', l: 2, k: ['case', 'esac', ';;'], s: ['Compara um texto com padrões e roda o primeiro que combinar. Cada opção termina em ;; e *) pega o resto.', 'Compares a text with patterns and runs the first match. Each option ends with ;; and *) catches the rest.'],
+   x: c`
+f=foto.jpg
+case $f in
+  *.jpg|*.png) echo "imagem" ;;
+  *.txt) echo "texto" ;;
+  *) echo "outro" ;;
+esac`},
+  {n: '[[ ]]', c: 'Scripts', l: 2, k: ['[['], s: ['Teste melhorado: aceita && e || dentro, coringas (== *.txt) e expressões regulares (=~).', 'Improved test: accepts && and || inside, wildcards (== *.txt) and regular expressions (=~).'],
+   x: c`
+f=notas.txt
+[[ $f == *.txt && -f $f ]] && echo "é um arquivo de texto"
+[[ "furg2027" =~ [0-9] ]] && echo "tem número"`},
+  {n: '(( ))', c: 'Scripts', l: 2, k: ['(('], s: ['Contas e testes numéricos sem $ nas variáveis: (( x > 5 )), (( x++ )), (( total += n )). Também serve de contador no for (( i=1; i<=5; i++ )).', 'Arithmetic and numeric tests without $ on variables: (( x > 5 )), (( x++ )), (( total += n )). Also the counter in for (( i=1; i<=5; i++ )).'],
+   x: c`
+x=4
+(( x++ ))
+(( x > 3 )) && echo "x = $x"
+for (( i = 1; i <= 3; i++ )); do echo "volta $i"; done`},
+  {n: "<<'FIM'", c: 'Scripts', l: 2, k: ['<<'], s: ['Heredoc: usa as linhas seguintes, até a palavra de fim, como entrada. Com cat > arquivo, escreve um arquivo de várias linhas de uma vez.', 'Heredoc: uses the following lines, up to the end word, as input. With cat > file, it writes a multi-line file at once.'],
+   x: c`
+cat > oi.sh <<'FIM'
+#!/bin/bash
+echo "oi, $1"
+FIM
+chmod +x oi.sh
+./oi.sh Ana`},
  ];
  // Programa completo que roda o exemplo: em C++ e Java o trecho vai dentro do main.
  const indent = (code, n) => code.split('\n').map(l => l ? ' '.repeat(n) + l : l).join('\n');
