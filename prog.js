@@ -30,7 +30,9 @@
    download: 'Baixar', clear: 'Limpar', example: 'Exemplo', showAll: 'Ver mensagem completa',
    labIntro: 'Teu espaço para testar ideias. O código fica salvo neste navegador.', termIntro: 'Os arquivos e o histórico ficam salvos neste navegador.',
    termReset: 'Restaurar arquivos', termResetConfirm: 'Voltar a pasta pessoal aos arquivos iniciais? O que tu criou no terminal será apagado.', termHelp: 'help lista os comandos · ↑ repete · Tab completa',
-   resetConfirm: 'Voltar o código ao começo? O que tu escreveu aqui será apagado.', shortcut: 'Ctrl + Enter roda', tracks: 'Linguagens'},
+   resetConfirm: 'Voltar o código ao começo? O que tu escreveu aqui será apagado.', shortcut: 'Ctrl + Enter roda', tracks: 'Linguagens',
+   walk: 'Passo a passo', walkOf: 'de', walkLine: 'Linha', pause: 'Pausar', play: 'Continuar', prevLine: 'Linha anterior', nextLine: 'Próxima linha', fullCode: 'Ver código inteiro', restart: 'Recomeçar', walkEnd: 'Fim do código. Agora roda para ver o resultado.',
+   dict: 'Dicionário', dictSub: 'Comandos e funções explicados, com exemplo para rodar ou ver linha por linha.', dictSearch: 'Buscar comando, função ou o que ele faz', essentials: 'Essenciais', general: 'Geral', essentialsSub: 'O que aparece em quase todo programa. Começa por aqui.', generalSub: 'Para quando os essenciais já estiverem firmes.', found: 'resultado', founds: 'resultados', none: 'Nada encontrado nesta linguagem.', alsoIn: 'Também em'},
   en: {area: 'AREA 5 · PROGRAMMING', title: 'Python from scratch', sub: 'Short lessons, examples you can edit and run, and exercises checked instantly.',
    cont: 'Continue', start: 'Start', lab: 'Playground', exercises: 'exercises', done: 'done',
    projects: 'Projects', steps: 'steps', run: 'Run', test: 'Test', hint: 'Hint', solution: 'Solution', useSol: 'Use in editor', reset: 'Start over',
@@ -48,7 +50,9 @@
    download: 'Download', clear: 'Clear', example: 'Example', showAll: 'Show full message',
    labIntro: 'Your space to try ideas. The code is saved in this browser.', termIntro: 'Files and history are saved in this browser.',
    termReset: 'Restore files', termResetConfirm: 'Reset the home folder to the starting files? What you created in the terminal will be erased.', termHelp: 'help lists the commands · ↑ repeats · Tab completes',
-   resetConfirm: 'Reset the code? What you wrote here will be erased.', shortcut: 'Ctrl + Enter runs', tracks: 'Languages'},
+   resetConfirm: 'Reset the code? What you wrote here will be erased.', shortcut: 'Ctrl + Enter runs', tracks: 'Languages',
+   walk: 'Step by step', walkOf: 'of', walkLine: 'Line', pause: 'Pause', play: 'Resume', prevLine: 'Previous line', nextLine: 'Next line', fullCode: 'Show full code', restart: 'Start over', walkEnd: 'End of the code. Now run it to see the result.',
+   dict: 'Dictionary', dictSub: 'Commands and functions explained, with an example to run or follow line by line.', dictSearch: 'Search a command, a function or what it does', essentials: 'Essentials', general: 'General', essentialsSub: 'What shows up in almost every program. Start here.', generalSub: 'For when the essentials feel solid.', found: 'result', founds: 'results', none: 'Nothing found in this language.', alsoIn: 'Also in'},
  };
  const U = k => UI[lang()][k] ?? UI.pt[k];
 
@@ -73,7 +77,7 @@
   try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
   const obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
   const lastBy = obj(s.lastBy); if (typeof s.last === 'string' && s.last && !lastBy.python) lastBy.python = s.last;
-  return {done: obj(s.done), code: obj(s.code), input: obj(s.input), proj: obj(s.proj), lastBy, track: TRACKS.some(t => t.id === s.track) ? s.track : 'python'};
+  return {done: obj(s.done), code: obj(s.code), input: obj(s.input), proj: obj(s.proj), lastBy, track: TRACKS.some(t => t.id === s.track) ? s.track : 'python', dictLang: TRACKS.some(t => t.id === s.dictLang) ? s.dictLang : ''};
  }
  const st = load();
  let saveTimer;
@@ -255,9 +259,7 @@
   const t = cur(), lessons = t.lessons, allEx = t.allEx;
   const done = allEx.filter(e => st.done[e.id]).length;
   const next = lessons.find(l => l.id === st.lastBy[t.id]) || lessons.find(l => !lessonDone(l)) || lessons[0];
-  return `<nav class="pg-tracks" role="tablist" aria-label="${U('tracks')}">${TRACKS.map(x => { const d = x.allEx.filter(e => st.done[e.id]).length;
-    return `<button role="tab" aria-selected="${x.id === t.id}" data-pg="track" data-id="${x.id}" data-track="${x.id}"><span class="pg-ticon" aria-hidden="true">${esc(x.icon)}</span><span class="pg-tname">${esc(x.name)}</span><small>${d}/${x.allEx.length}</small></button>`; }).join('')}</nav>
-   <header class="pg-hero panel" data-track="${t.id}"><div>
+  return `<header class="pg-hero panel" data-track="${t.id}"><div>
     <p class="aula-overline">${U('area')}</p><h1 id="progTitle" tabindex="-1">${esc(T(t.title))}</h1><p>${esc(T(t.sub))}</p></div>
    <div class="pg-hero-side"><div class="pg-progress"><b>${done}<small>/${allEx.length}</small></b><span>${U('exercises')} ${U('done')}</span><i style="--p:${allEx.length ? done / allEx.length : 0}"></i></div>
     <div class="pg-actions"><button class="primary" data-pg="lesson" data-id="${next.id}">${done || st.lastBy[t.id] ? U('cont') : U('start')}: ${esc(T(next.title))} →</button><button class="outline" data-pg="lab">${U('lab')}</button></div>${status(t)}</div></header>
@@ -273,13 +275,15 @@
   return `<section class="pg-map" aria-label="${U('map')}"><h3>${U('map')}</h3><div class="pg-map-grid"><div class="pg-map-center">${esc(T(map.center))}</div>
    ${map.branches.map(([label, leaves], i) => `<div class="pg-map-branch b${i}"><strong>${esc(T(label))}</strong><ul>${leaves.map(x => `<li>${esc(T(x))}</li>`).join('')}</ul></div>`).join('')}</div></section>`;
  }
- function runUnit(key, code, t, {input = null, rows, tests = false, extra = ''} = {}) {
+ function runUnit(key, code, t, {input = null, rows, tests = false, extra = '', walk = false} = {}) {
   const r = results[key];
+  if (walk) extra = walkBtn(key) + extra;
   return `<div class="pg-unit" data-pg-unit="${esc(key)}" data-track="${t.id}">${editor(key, code, {rows, lg: t.lang})}
    ${input != null ? `<label class="pg-input"><span>${U('input')} <small>${U('inputHelp')[t.lang]}</small></span><textarea data-pg-input="${esc(key)}" rows="${Math.max(1, Math.min(4, String(input).split('\n').length))}" spellcheck="false">${esc(input)}</textarea></label>` : ''}
    <div class="pg-bar"><button class="pg-run" data-pg="run" data-key="${esc(key)}"><span aria-hidden="true">▶</span> ${U('run')}</button>${tests ? `<button class="pg-test" data-pg="test" data-key="${esc(key)}"><span aria-hidden="true">✓</span> ${U('test')}</button>` : ''}${extra}</div>
    <div class="pg-out" aria-live="polite">${r ? resultHTML(r, tests) : ''}</div></div>`;
  }
+ const walkBtn = key => `<button class="pg-walk-btn" data-pg="walk" data-key="${esc(key)}"><span aria-hidden="true">⏵⏵</span> ${U('walk')}</button>`;
  const exKey = e => 'ex:' + e.id;
  function exerciseCard(e, i) {
   const t = e.track, key = exKey(e), code = st.code[key] ?? e.starter, open = view.open || {};
@@ -289,7 +293,7 @@
    <p>${esc(T(e.prompt))}</p>
    ${runUnit(key, code, t, {input: inp, rows: Math.max(3, code.split('\n').length + 1), tests: true, extra: `<span class="pg-spacer"></span><button class="quiet" data-pg="hint" data-id="${e.id}">${U('hint')}</button><button class="quiet" data-pg="sol" data-id="${e.id}">${U('solution')}</button><button class="quiet" data-pg="reset" data-key="${key}" data-id="${e.id}" aria-label="${U('reset')}" title="${U('reset')}">↺</button>`})}
    ${open['hint:' + e.id] ? `<p class="pg-hint">💡 ${esc(T(e.hint))}</p>` : ''}
-   ${open['sol:' + e.id] ? `<div class="pg-sol">${editor('sol:' + e.id, e.solution, {rows: e.solution.split('\n').length, readonly: true, lg: t.lang})}<button class="outline" data-pg="usesol" data-id="${e.id}">${U('useSol')}</button></div>` : ''}
+   ${open['sol:' + e.id] ? `<div class="pg-sol">${editor('sol:' + e.id, e.solution, {rows: e.solution.split('\n').length, readonly: true, lg: t.lang})}<div class="pg-bar">${walkBtn('sol:' + e.id)}<button class="outline" data-pg="usesol" data-id="${e.id}">${U('useSol')}</button></div></div>` : ''}
   </article>`;
  }
  function lessonView(l) {
@@ -298,7 +302,7 @@
   const exs = t.allEx.filter(e => l.exercises.some(x => x.id === e.id));
   return `<nav class="pg-top"><button class="quiet" data-pg="home">← ${U('back')}</button><span>${esc(t.name)} · ${esc(T(l.module.title))} · ${U('lesson')} ${idx + 1} ${U('of')} ${lessons.length}</span>${status(t)}</nav>
    <header class="pg-lesson-head"><h2 id="progTitle" tabindex="-1">${esc(T(l.title))}</h2><p>${esc(T(l.lead))}</p></header>
-   <div class="pg-blocks">${l.blocks.map(b => b.code != null ? runUnit(`blk:${l.id}:${bi++}`, b.code, t, {input: b.input ?? null, rows: b.code.split('\n').length}) : `<p class="pg-text">${esc(T(b.t))}</p>`).join('')}</div>
+   <div class="pg-blocks">${l.blocks.map(b => b.code != null ? runUnit(`blk:${l.id}:${bi++}`, b.code, t, {input: b.input ?? null, rows: b.code.split('\n').length, walk: true}) : `<p class="pg-text">${esc(T(b.t))}</p>`).join('')}</div>
    ${mindmap(l.map)}
    <h3 class="pg-h3">${U('ex')}</h3><div class="pg-exs">${exs.map(exerciseCard).join('')}</div>
    <nav class="pg-pager">${prev ? `<button class="outline" data-pg="lesson" data-id="${prev.id}">← ${esc(T(prev.title))}</button>` : '<span></span>'}${next ? `<button class="primary" data-pg="lesson" data-id="${next.id}">${esc(T(next.title))} →</button>` : ''}</nav>`;
@@ -397,13 +401,132 @@
   if (e.ctrlKey && e.key.toLowerCase() === 'c') { if (inp.selectionStart !== inp.selectionEnd) return; e.preventDefault(); term.lines.push({ps: SH().prompt(sh), cmd: inp.value + '^C'}); inp.value = ''; return termPaint(); }
  }
 
+ /* ---------- dicionário ---------- */
+ const PD = () => globalThis.FURG_PROG_DICT || {};
+ const dictTrack = () => trackById(st.dictLang || st.track);
+ let dq = '';
+ const dictOpen = new Set();
+ const fold = x => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+ function dictFind(lg, q) {
+  const list = (PD()[lg] || []).map((e, i) => ({e, i}));
+  if (!q) return list;
+  const f = fold(q);
+  const score = ({e}) => { const n = fold(e.n); if (n === f || n.split(/[\s()]+/).includes(f)) return 0; if (n.includes(f)) return 1; if ((e.k || []).some(k => fold(k).includes(f))) return 2; if (fold(e.c).includes(f)) return 3; if (fold(e.s[0] + ' ' + e.s[1]).includes(f)) return 4; return 9; };
+  return list.map(x => [score(x), x]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || a[1].e.l - b[1].e.l).map(x => x[1]);
+ }
+ function dictEntry(t, {e, i}) {
+  const key = `dic:${t.lang}:${i}`, open = dictOpen.has(key), sum = e.s[lang() === 'en' ? 1 : 0];
+  return `<li class="pg-dict-item${open ? ' is-open' : ''}"><button class="pg-dict-head" data-pg="dopen" data-key="${key}" aria-expanded="${open}"><code>${esc(e.n)}</code><span class="pg-dict-cat">${esc(e.c)}</span><span class="pg-dict-sum">${esc(sum.split(/(?<=[.!?])\s/)[0])}</span></button>
+   ${open ? `<div class="pg-dict-body"><p>${esc(sum)}</p>${e.f ? `<ul class="pg-dict-flags">${Object.entries(e.f).map(([f, d]) => `<li><code>${esc(f)}</code> ${esc(d[lang() === 'en' ? 1 : 0])}</li>`).join('')}</ul>` : ''}
+    ${runUnit(key, e.x, t, {input: e.input ?? null, rows: e.x.split('\n').length, walk: true})}</div>` : ''}</li>`;
+ }
+ function dictResults() {
+  const t = dictTrack(), list = dictFind(t.lang, dq.trim());
+  if (dq.trim()) {
+   const others = TRACKS.filter(x => x.id !== t.id).map(x => [x, dictFind(x.lang, dq.trim()).length]).filter(x => x[1]);
+   return `<p class="pg-muted" role="status">${list.length} ${list.length === 1 ? U('found') : U('founds')}${others.length ? ` · ${U('alsoIn')}: ${others.map(([x, n]) => `<button class="pg-link" data-pg="dlang" data-id="${x.id}">${esc(x.name)} (${n})</button>`).join(' ')}` : ''}</p>
+    ${list.length ? `<ol class="pg-dict-list">${list.map(x => dictEntry(t, x)).join('')}</ol>` : `<p>${U('none')}</p>`}`;
+  }
+  return [1, 2].map(l => { const part = list.filter(x => x.e.l === l); return `<section class="pg-dict-sec"><h3>${U(l === 1 ? 'essentials' : 'general')} <small>${part.length}</small></h3><p class="pg-muted">${U(l === 1 ? 'essentialsSub' : 'generalSub')}</p><ol class="pg-dict-list">${part.map(x => dictEntry(t, x)).join('')}</ol></section>`; }).join('');
+ }
+ function dictView() {
+  const t = dictTrack();
+  return `<nav class="pg-top"><button class="quiet" data-pg="home">← ${U('back')}</button><span>${U('dict')}</span>${status(t)}</nav>
+   <header class="pg-lesson-head"><h2 id="progTitle" tabindex="-1">${U('dict')}</h2><p>${U('dictSub')}</p></header>
+   <div class="pg-dict-tools"><div class="pg-seg" role="group" aria-label="${U('tracks')}">${TRACKS.map(x => `<button data-pg="dlang" data-id="${x.id}" data-track="${x.id}" aria-pressed="${x.id === t.id}"><span aria-hidden="true">${esc(x.icon)}</span> ${esc(x.name)}</button>`).join('')}</div>
+    <label class="pg-dict-search"><span aria-hidden="true">⌕</span><input id="pgDictQ" type="search" autocomplete="off" spellcheck="false" placeholder="${U('dictSearch')}" value="${esc(dq)}" aria-label="${U('dictSearch')}"></label></div>
+   <div id="pgDictResults" data-track="${t.id}">${dictResults()}</div>`;
+ }
+ function dictEntryOf(key) { const [, lg, i] = key.split(':'); return {lg, e: PD()[lg]?.[Number(i)]}; }
+
+ /* ---------- passo a passo: digita uma linha por vez e explica num cartão ---------- */
+ const walks = new Map();
+ const calm = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+ const edOf = key => document.querySelector(`.pg-editor[data-key="${CSS.escape(key)}"]`);
+ function notesOf(key) { const m = /^blk:(.+):(\d+)$/.exec(key); if (!m) return null; const l = lessonById.get(m[1]); return l?.blocks.filter(b => b.code != null)[Number(m[2])]?.notes || null; }
+ function explain(w) { w.expl = globalThis.FurgExplain ? FurgExplain.lines(w.lg, w.src, lang(), notesOf(w.key)) : w.lines.map(l => ({blank: !l.trim(), head: '', notes: []})); }
+ const nextIdx = (w, from) => { for (let j = from + 1; j < w.lines.length; j++) if (!w.expl[j].blank) return j; return -1; };
+ const prevIdx = (w, from) => { for (let j = from - 1; j >= 0; j--) if (!w.expl[j].blank) return j; return -1; };
+ function walkStart(key) {
+  const ed = edOf(key); if (!ed) return;
+  walkStop(key, false);
+  const src = ed.querySelector('.pg-ta').value, w = {key, lg: ed.dataset.lang, src, lines: src.split('\n'), i: -1, typed: 0, playing: true, done: false, timer: 0};
+  explain(w); walks.set(key, w); mount(w); stepTo(w, nextIdx(w, -1));
+ }
+ function walkStop(key, repaint = true) { const w = walks.get(key); if (!w) return; clearTimeout(w.timer); walks.delete(key); if (repaint) { const ed = edOf(key); ed?.classList.remove('is-walking'); ed?.parentElement.querySelector(`.pg-walk[data-walk="${CSS.escape(key)}"]`)?.remove(); ed?.querySelector('.pg-ta')?.focus({preventScroll: true}); } }
+ function mount(w) {
+  const ed = edOf(w.key); if (!ed) return false;
+  ed.classList.add('is-walking');
+  let box = ed.parentElement.querySelector(`.pg-walk[data-walk="${CSS.escape(w.key)}"]`);
+  if (!box) { box = document.createElement('div'); box.className = 'pg-walk'; box.dataset.walk = w.key; box.setAttribute('role', 'region'); box.setAttribute('aria-label', U('walk')); ed.after(box); }
+  paint(w); return true;
+ }
+ function stepTo(w, j, {type = true} = {}) {
+  clearTimeout(w.timer);
+  if (j < 0) { w.done = true; w.playing = false; w.card = true; return paint(w); }
+  w.i = j; w.done = false; w.card = false;
+  const line = w.lines[j], indent = line.match(/^\s*/)[0].length;
+  w.typed = type && !calm() ? indent : line.length;
+  paint(w);
+  if (w.typed < line.length) tick(w); else typed(w);
+ }
+ function tick(w) {
+  const line = w.lines[w.i], per = Math.max(14, Math.min(42, 1200 / Math.max(1, line.trim().length)));
+  w.timer = setTimeout(() => { w.typed++; paintLine(w); if (w.typed < line.length) tick(w); else typed(w); }, per);
+ }
+ function typed(w) {
+  w.card = true; paint(w);
+  if (!w.playing) return;
+  const e = w.expl[w.i], words = (e.head + ' ' + e.notes.join(' ')).replace(/<[^>]+>/g, '').split(/\s+/).length;
+  w.timer = setTimeout(() => stepTo(w, nextIdx(w, w.i)), Math.min(11000, 1600 + words * 260));
+ }
+ const ordinal = w => w.expl.slice(0, w.i + 1).filter(x => !x.blank).length, total = w => w.expl.filter(x => !x.blank).length;
+ function lineHTML(w, j) {
+  const txt = j === w.i && !w.done ? w.lines[j].slice(0, w.typed) : w.lines[j];
+  return hl(txt, w.lg).replace(/\n$/, '') + (j === w.i && !w.done && w.typed < w.lines[j].length ? '<span class="pg-caret" aria-hidden="true"></span>' : '');
+ }
+ function paintLine(w) { const el = document.querySelector(`.pg-walk[data-walk="${CSS.escape(w.key)}"] li[data-ln="${w.i}"] .pg-wcode`); if (el) el.innerHTML = lineHTML(w, w.i); }
+ function paint(w) {
+  const box = document.querySelector(`.pg-walk[data-walk="${CSS.escape(w.key)}"]`); if (!box) return;
+  const last = w.done ? w.lines.length - 1 : w.i, k = esc(w.key);
+  let rows = '';
+  for (let j = 0; j <= last; j++) {
+   const cur = j === w.i;
+   rows += `<li data-ln="${j}" class="${cur ? 'is-current' : ''}${w.expl[j].blank ? ' is-blank' : ''}">${w.expl[j].blank ? '<span class="pg-wn"></span><code class="pg-wcode"> </code>' : `<button class="pg-wn" data-pg="wline" data-key="${k}" data-ln="${j}" aria-label="${U('walkLine')} ${j + 1}">${j + 1}</button><code class="pg-wcode">${lineHTML(w, j)}</code>`}</li>`;
+   if (cur && w.card && !w.expl[j].blank) { const e = w.expl[j]; rows += `<li class="pg-wcard" aria-live="polite"><p>${e.head}</p>${e.notes.length ? `<ul>${e.notes.map(n => `<li>${n}</li>`).join('')}</ul>` : ''}${w.done ? `<p class="pg-wend">${U('walkEnd')}</p>` : ''}</li>`; }
+  }
+  box.innerHTML = `<div class="pg-walk-bar"><span class="pg-walk-count">${U('walkLine')} ${Math.max(1, ordinal(w))} ${U('walkOf')} ${total(w)}</span><span class="pg-spacer"></span>
+   <button class="quiet" data-pg="wprev" data-key="${k}" aria-label="${U('prevLine')}" title="${U('prevLine')}" ${prevIdx(w, w.i) < 0 ? 'disabled' : ''}>◀</button>
+   ${w.done ? `<button class="outline" data-pg="wrestart" data-key="${k}">↺ ${U('restart')}</button>` : `<button class="outline" data-pg="wplay" data-key="${k}">${w.playing ? `❚❚ ${U('pause')}` : `▶ ${U('play')}`}</button>`}
+   <button class="quiet" data-pg="wnext" data-key="${k}" aria-label="${U('nextLine')}" title="${U('nextLine')}" ${w.done ? 'disabled' : ''}>▶</button>
+   <button class="quiet" data-pg="wexit" data-key="${k}">${U('fullCode')}</button></div>
+   <ol class="pg-walk-code">${rows}</ol>`;
+ }
+ function walkAction(a, key, ln) {
+  const w = walks.get(key); if (!w) return;
+  if (a === 'wexit') return walkStop(key);
+  if (a === 'wplay') { w.playing = !w.playing; if (w.playing) { if (w.card) stepTo(w, nextIdx(w, w.i)); else tick(w); } else { clearTimeout(w.timer); paint(w); } return; }
+  if (a === 'wnext') { w.playing = false; if (!w.card) { clearTimeout(w.timer); w.typed = w.lines[w.i].length; return typed(w); } return stepTo(w, nextIdx(w, w.i)); }
+  if (a === 'wprev') { w.playing = false; const j = prevIdx(w, w.i); if (j >= 0) stepTo(w, j, {type: false}); return; }
+  if (a === 'wline') { w.playing = false; return stepTo(w, Number(ln), {type: false}); }
+  if (a === 'wrestart') { w.playing = true; return stepTo(w, nextIdx(w, -1)); }
+ }
+ function remountWalks() {
+  for (const [key, w] of walks) { clearTimeout(w.timer); w.playing = false; if (!edOf(key)) { walks.delete(key); continue; } explain(w); if (!w.done) { w.typed = w.lines[w.i]?.length || 0; w.card = true; } mount(w); }
+ }
+
+ const TAB_TRACK = {python: 'python', cpp: 'cpp', java: 'java', terminal: 'bash'};
+ const tabOf = v => v.name === 'lab' ? 'laboratorio' : v.name === 'dict' ? 'dicionario' : v.name === 'project' ? 'python' : ({bash: 'terminal'}[v.name === 'lesson' ? lessonById.get(v.id)?.track.id : cur().id] || (v.name === 'lesson' ? lessonById.get(v.id)?.track.id : cur().id));
  function render(focus = false) {
   const root = $('progRoot'); if (!root) return;
+  for (const w of walks.values()) clearTimeout(w.timer);
   const v = view, l = v.name === 'lesson' ? lessonById.get(v.id) || cur().lessons[0] : null;
-  const html = l ? lessonView(l) : v.name === 'project' ? projectView(D.projects.find(p => p.id === v.id)) : v.name === 'lab' ? labView() : home();
-  root.innerHTML = `<div class="pg-wrap" data-track="${l ? l.track.id : cur().id}" lang="${lang() === 'en' ? 'en' : 'pt-BR'}">${html}</div>`;
+  const html = l ? lessonView(l) : v.name === 'project' ? projectView(D.projects.find(p => p.id === v.id)) : v.name === 'lab' ? labView() : v.name === 'dict' ? dictView() : home();
+  root.innerHTML = `<div class="pg-wrap" data-track="${l ? l.track.id : v.name === 'dict' ? dictTrack().id : cur().id}" lang="${lang() === 'en' ? 'en' : 'pt-BR'}">${html}</div>`;
+  remountWalks();
   if (v.name === 'lab' && cur().lang === 'bash') { const scr = $('pgTermScreen'); scr.scrollTop = scr.scrollHeight; }
   if (focus) { root.querySelector('#progTitle')?.focus({preventScroll: true}); window.scrollTo({top: 0}); }
+  globalThis.FurgStudyAreas?.syncApp('programacao', tabOf(v));
  }
  const go = v => {
   view = v;
@@ -423,7 +546,9 @@
  async function execute(key, withTests, btn) {
   const unit = btn.closest('.pg-unit'), out = unit.querySelector('.pg-out'), t = trackById(unit.dataset.track);
   unit.querySelectorAll('.pg-bar button[data-pg="run"], .pg-bar button[data-pg="test"]').forEach(b => { b.disabled = true; });
-  const code = codeOf(key), inp = inputText(key), tests = withTests ? testsOfKey(key) : null;
+  let code = codeOf(key);
+  const inp = inputText(key), tests = withTests ? testsOfKey(key) : null;
+  if (key.startsWith('dic:')) { const {lg, e} = dictEntryOf(key); if (e) code = PD().program(lg, {...e, x: code}); }
   out.innerHTML = `<p class="pg-muted">${esc(t.lang === 'python' ? (py === 'ready' ? U('running') : U('loading')) : t.lang === 'bash' ? U('running') : U('compiling'))}</p>`;
   let r;
   if (t.lang === 'python') r = await run(code, toLines(inp), tests);
@@ -444,7 +569,10 @@
   const b = e.target.closest('[data-pg]'); if (!b) return;
   const a = b.dataset.pg, id = b.dataset.id;
   if (a === 'termfocus') { if (!window.getSelection()?.toString()) $('pgTermIn')?.focus({preventScroll: true}); return; }
-  if (a === 'track') { st.track = id; save(); view = {name: 'home'}; render(); root().querySelector(`[data-pg="track"][data-id="${id}"]`)?.focus(); return; }
+  if (a === 'walk') return walkStart(b.dataset.key);
+  if (/^w(prev|next|play|exit|line|restart)$/.test(a)) return walkAction(a, b.dataset.key, b.dataset.ln);
+  if (a === 'dlang') { st.dictLang = id; save(); render(); root().querySelector(`[data-pg="dlang"][data-id="${id}"]`)?.focus(); return; }
+  if (a === 'dopen') { const k = b.dataset.key; if (dictOpen.has(k)) { dictOpen.delete(k); walkStop(k, false); } else dictOpen.add(k); const r = $('pgDictResults'); if (r) { r.innerHTML = dictResults(); remountWalks(); r.querySelector(`[data-pg="dopen"][data-key="${CSS.escape(k)}"]`)?.focus(); } return; }
   if (a === 'home') return go({name: 'home'});
   if (a === 'lesson') return go({name: 'lesson', id});
   if (a === 'project') return go({name: 'project', id});
@@ -472,14 +600,15 @@
   }
  }
  const root = () => $('progRoot');
- function onTabsKey(e) {
-  const b = e.target.closest?.('[data-pg="track"]'); if (!b || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return false;
-  e.preventDefault();
-  const i = TRACKS.findIndex(t => t.id === b.dataset.id), n = TRACKS[(i + (e.key === 'ArrowRight' ? 1 : TRACKS.length - 1)) % TRACKS.length];
-  st.track = n.id; save(); render(); root().querySelector(`[data-pg="track"][data-id="${n.id}"]`)?.focus(); return true;
+ function onWalkKey(e) {
+  const box = e.target.closest?.('.pg-walk'); if (!box || e.altKey || e.ctrlKey || e.metaKey) return false;
+  const key = box.dataset.walk, act = {ArrowRight: 'wnext', ArrowLeft: 'wprev', Escape: 'wexit'}[e.key];
+  if (!act) return false;
+  e.preventDefault(); walkAction(act, key); document.querySelector(`.pg-walk[data-walk="${CSS.escape(key)}"] [data-pg="${act === 'wexit' ? 'walk' : act}"]`)?.focus(); return true;
  }
  function onInput(e) {
   const t = e.target;
+  if (t.id === 'pgDictQ') { dq = t.value; const r = $('pgDictResults'); if (r) { r.innerHTML = dictResults(); remountWalks(); } return; }
   if (t.classList.contains('pg-ta')) {
    sync(t);
    const key = t.closest('.pg-editor').dataset.key;
@@ -492,14 +621,17 @@
  function onScroll(e) { const t = e.target; if (t.classList?.contains('pg-ta')) t.closest('.pg-editor').querySelector('.pg-hl').scrollLeft = t.scrollLeft; }
 
  let bound = false;
- function show() {
+ function show(tab) {
   const r = root(); if (!r) return;
+  if (TAB_TRACK[tab]) { st.track = TAB_TRACK[tab]; save(); if (view.name !== 'home' || tab) view = {name: 'home'}; }
+  else if (tab === 'laboratorio') view = {name: 'lab'};
+  else if (tab === 'dicionario') view = {name: 'dict'};
   if (!bound) {
    bound = true;
-   r.addEventListener('click', onClick); r.addEventListener('input', onInput); r.addEventListener('keydown', e => { if (!onTabsKey(e)) onKey(e); }); r.addEventListener('scroll', onScroll, true);
+   r.addEventListener('click', onClick); r.addEventListener('input', onInput); r.addEventListener('keydown', e => { if (!onWalkKey(e)) onKey(e); }); r.addEventListener('scroll', onScroll, true);
    document.addEventListener('furg:lang', () => { if (document.documentElement.dataset.studyView === 'programacao') render(); });
   }
-  render();
+  render(!!tab);
  }
  globalThis.FurgProg = {show, render, run, runCompiled, runBash, tracks: TRACKS, lessons: TRACKS[0].lessons, highlight: hl,
   open(trackId, what = 'home') { if (TRACKS.some(t => t.id === trackId)) st.track = trackId; save(); view = {name: what}; render(true); }};

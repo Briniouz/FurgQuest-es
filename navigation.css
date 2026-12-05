@@ -43,3 +43,20 @@ html[data-study-space="dia-1"] #navMental{display:none}
  #mainNavigation button>strong{font-size:clamp(9px,2.6vw,11px)}
 }
 html[data-study-view="inicio"] .header-nav{display:none}
+
+/* Abas próprias de Inglês e Programação */
+.nav-app-tabs{display:contents}
+#mainNavigation .nav-app-tabs[hidden]{display:none!important}
+.nav-tab>span{font:700 13px/19px ui-monospace,"Cascadia Code",Consolas,monospace!important;min-width:19px;text-align:center}
+@media(max-width:520px){
+ html[data-study-space="programacao"]:not([data-study-view="inicio"]) .header .header-nav nav{grid-template-columns:repeat(7,minmax(0,1fr))}
+ html[data-study-space="ingles"]:not([data-study-view="inicio"]) .header .header-nav nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .nav-tab>span{font-size:12px!important}
+}
+@media(max-width:360px){
+ html[data-study-space="programacao"]:not([data-study-view="inicio"]) .header .header-nav nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+
+#mainNavigation .nav-long,#mainNavigation .nav-short{font:inherit}
+#mainNavigation .nav-short{display:none}
+@media(max-width:520px){#mainNavigation .nav-long{display:none}#mainNavigation .nav-short{display:inline}}

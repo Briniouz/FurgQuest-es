@@ -203,3 +203,65 @@ a.pg-project { text-decoration: none; }
  .pg-term { font-size: 13px; padding: 8px 10px; }
  .pg-term-line { flex-wrap: wrap; }
 }
+
+/* Passo a passo */
+.pg-editor.is-walking { display: none; }
+.pg-walk-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border-radius: 11px; border: 1px solid color-mix(in srgb, var(--pg) 55%, var(--line)); background: var(--pg-soft); color: var(--ink); font: inherit; font-weight: 650; cursor: pointer; }
+.pg-walk-btn > span { font-size: 11px; letter-spacing: -2px; color: var(--pg); }
+.pg-walk-btn:hover { border-color: var(--pg); }
+.pg-walk { border: 1px solid color-mix(in srgb, var(--pg) 50%, var(--ed-line)); border-radius: 12px; background: var(--ed-bg); color: var(--ed-ink); overflow: hidden; }
+.pg-walk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--ed-line); background: color-mix(in srgb, var(--pg) 7%, var(--ed-bg)); }
+.pg-walk-bar button { min-height: 34px; }
+.pg-walk-count { font-size: 13px; font-weight: 650; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pg-walk-code { list-style: none; margin: 0; padding: 8px 0 12px; font: 14px/22px ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, "Liberation Mono", monospace; overflow-x: auto; }
+.pg-walk-code > li[data-ln] { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: start; opacity: .5; transition: opacity .2s; }
+.pg-walk-code > li.is-current { opacity: 1; background: color-mix(in srgb, var(--pg) 9%, transparent); }
+.pg-walk-code > li.is-blank { opacity: 1; }
+.pg-wn { justify-self: end; padding: 0 10px 0 0; border: 0; background: none; color: var(--ed-gut); font: inherit; cursor: pointer; min-height: 22px; }
+.pg-wn:hover { color: var(--pg); }
+button.pg-wn:focus-visible { outline: 2px solid var(--pg); outline-offset: -2px; }
+.pg-wcode { white-space: pre; font: inherit; padding-right: 12px; }
+.pg-caret { display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: text-bottom; background: var(--pg); animation: pg-blink 1s steps(1) infinite; }
+@keyframes pg-blink { 50% { opacity: 0; } }
+.pg-wcard { margin: 6px 12px 10px 44px; padding: 12px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--pg) 45%, var(--line)); background: var(--surface); color: var(--ink);
+ font: 15px/1.55 var(--font, system-ui, sans-serif); box-shadow: 0 6px 22px -14px color-mix(in srgb, var(--pg) 70%, #000); animation: pg-card .28s ease-out; white-space: normal; }
+.pg-wcard p { margin: 0; }
+.pg-wcard ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; color: var(--muted); }
+.pg-wcard code { font: 600 13px ui-monospace, Consolas, monospace; padding: 1px 5px; border-radius: 6px; background: var(--pg-soft); color: var(--ink); white-space: pre-wrap; }
+.pg-wend { margin-top: 10px !important; font-weight: 650; color: var(--pg); }
+@keyframes pg-card { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .pg-wcard { animation: none; } .pg-caret { animation: none; } }
+@media (max-width: 600px) { .pg-wcard { margin-left: 10px; } .pg-walk-code > li[data-ln] { grid-template-columns: 34px minmax(0, 1fr); } .pg-walk-code { font-size: 13px; } }
+
+/* Dicionário */
+.pg-dict-tools { display: grid; gap: 10px; }
+.pg-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.pg-seg button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 85%, transparent); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.pg-seg button > span { font: 700 12px ui-monospace, Consolas, monospace; color: var(--pg); }
+.pg-seg button[aria-pressed="true"] { background: var(--pg); border-color: var(--pg); color: #fff; }
+.pg-seg button[aria-pressed="true"] > span { color: inherit; }
+[data-theme="dark"] .pg-seg button[aria-pressed="true"] { color: #16131d; }
+.pg-dict-search { display: flex; align-items: center; gap: 10px; padding: 4px 8px 4px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); }
+.pg-dict-search:focus-within { border-color: var(--pg); }
+.pg-dict-search > span { color: var(--muted); font-size: 18px; }
+.pg-dict-search input { flex: 1; min-width: 0; min-height: 44px; border: 0; outline: none; background: transparent; color: var(--ink); font: inherit; font-size: 16px; }
+.pg-dict-search input:focus-visible { outline: none; box-shadow: none; }
+#pgDictResults { display: grid; gap: 14px; }
+.pg-dict-sec { display: grid; gap: 8px; padding: 14px; border-radius: 18px; background: color-mix(in srgb, var(--surface) 78%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.pg-dict-sec h3 { margin: 0; font-size: 18px; } .pg-dict-sec h3 small { color: var(--muted); font-weight: 500; font-size: 13px; }
+.pg-dict-sec > p { margin: 0; }
+.pg-dict-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pg-dict-item { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.pg-dict-item.is-open { border-color: color-mix(in srgb, var(--pg) 55%, var(--line)); }
+.pg-dict-head { display: grid; grid-template-columns: minmax(120px, auto) auto minmax(0, 1fr); align-items: baseline; gap: 4px 12px; width: 100%; padding: 10px 12px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.pg-dict-head code { font: 700 14px ui-monospace, Consolas, monospace; color: var(--pg); }
+.pg-dict-cat { font-size: 12px; color: var(--muted); padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); }
+.pg-dict-sum { color: var(--muted); font-size: 14px; }
+.pg-dict-body { display: grid; gap: 10px; padding: 0 12px 12px; }
+.pg-dict-body > p { margin: 0; }
+.pg-dict-flags { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: 14px; }
+.pg-dict-flags code { font: 600 13px ui-monospace, Consolas, monospace; }
+.pg-link { border: 0; background: none; padding: 0 2px; color: var(--pg); font: inherit; font-weight: 650; text-decoration: underline; cursor: pointer; }
+@media (max-width: 600px) { .pg-dict-head { grid-template-columns: auto minmax(0, 1fr); } .pg-dict-sum { grid-column: 1 / -1; } }
+.pg-dict-item.is-open .pg-dict-sum { display: none; }
+.pg-dict-cat { justify-self: start; }

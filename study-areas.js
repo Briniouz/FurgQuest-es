@@ -73,6 +73,18 @@
    },
   },
  };
+ // Áreas com tela própria e abas no topo, no lugar de Estudar/Exercícios/Provas/Revisar.
+ // A primeira aba é a de entrada; o rótulo pode ser [português, inglês] porque essas áreas têm a chave PT/EN.
+ const apps={
+  ingles:{label:['Inglês','English'],detail:'Palavras, pronúncia, diálogos e dicionário',icon:'Aa',tabs:[
+   ['temas',['Temas','Topics'],'◫'],['sons',['Sons','Sounds'],'♪'],['revisar',['Revisar','Review'],'↺'],['dicionario',['Dicionário','Dictionary'],'⌕']]},
+  programacao:{label:['Programação','Programming'],detail:'Python, C++, Java e terminal Linux',icon:'</>',tabs:[
+   ['python','Python','Py'],['cpp','C++','C++'],['java','Java','J'],['terminal','Terminal','$_'],['laboratorio',['Laboratório','Playground'],'▶',['Lab','Lab']],['dicionario',['Dicionário','Dictionary'],'⌕',['Dicionário','Dictionary']]]},
+ };
+ const app=space=>Object.hasOwn(apps,space)?apps[space]:null;
+ const appLang=()=>globalThis.FurgLang?.get?.()==='en'?1:0;
+ const tl=v=>Array.isArray(v)?v[appLang()]??v[0]:v;
+ const appRoute=(space,tab='')=>{const t=app(space).tabs.find(x=>x[0]===tab)?tab:'';return {space,page:t||space,view:space,tab:t,path:t?space+'/'+t:space};};
  // One vocabulary for the general dashboard and study areas.
  const reviewRows=[
   ['erros-simulados','Erros dos simulados','Questões salvas, reunidas por assunto','↺'],
@@ -158,6 +170,7 @@
  function resolve(page,space=current) {
   if(page==='inicio')return home;
   if(page==='geral')return {space:'geral',page,view:'area-estudo',path:page};
+  if(app(page))return appRoute(page);
   if(get(page))return {space:page,page:'area-estudo',view:'area-estudo',path:page};
   const view=viewOf(page,space);
   if(!views.has(view))return home;
@@ -167,6 +180,7 @@
  }
  function parse(hash) {
   const [name,page,...rest]=String(hash||'').replace(/^#/,'').split('/');
+  if(app(name))return rest.length?appRoute(name):appRoute(name,page);
   if(name==='engenharias'&&page==='aula'){
    const lesson=rest.length===1&&globalThis.FurgEngineering?.lessons.find(item=>item.id===rest[0]);
    if(lesson)return {space:name,page,view:'engenharias',lesson:lesson.id,path:name+'/aula/'+lesson.id};
@@ -208,6 +222,7 @@
   }
   for(const [subject,lessons]of Object.entries(globalThis.FURG_DIA2_LESSONS||{}))for(const lesson of lessons)items.push({path:'dia-2/aulas/'+subject+'/'+lesson.id,title:lesson.title,detail:'Aula · '+globalThis.FURG_DIA2_GUIDE.subjects[subject].label+' · '+lesson.lead,icon:'↗'});
   for(const lesson of globalThis.FurgEngineering?.lessons||[])items.push({path:'engenharias/aula/'+lesson.id,title:lesson.title,detail:'Engenharias · Aula · '+lesson.lead,icon:'∫'});
+  for(const [space,a] of Object.entries(apps))for(const [tab,label,icon] of a.tabs)items.push({path:space+'/'+tab,title:tl(label),detail:tl(a.label)+' · '+a.detail,icon});
   return items;
  }
  function bindSearch(id){
@@ -279,6 +294,13 @@
  function renderBreadcrumb(route){
   const root=$('studyBreadcrumb');if(!root)return;root.hidden=route.view==='inicio';if(root.hidden)return;
   const area=get(route.space),home=area?route.space:'geral',parts=[routeLink('inicio','Início','','⌂')];
+  const own=app(route.space);
+  if(own){
+   const tab=own.tabs.find(x=>x[0]===route.tab);
+   parts.push(tab?routeLink(route.space,tl(own.label),'',''):'<span aria-current="page">'+escape(tl(own.label))+'</span>');
+   if(tab)parts.push('<span aria-current="page">'+escape(tl(tab[1]))+'</span>');
+   root.innerHTML=parts.join('<span aria-hidden="true" class="study-breadcrumb-separator">/</span>');return;
+  }
   if(route.view==='area-estudo')parts.push('<span aria-current="page">'+(area?(area.label||'Painel do Dia '+area.day):'Visão geral')+'</span>');
   else{
    parts.push(routeLink(home,area?(area.label||'Painel do Dia '+area.day):'Visão geral','',''));
@@ -294,10 +316,21 @@
   document.documentElement.dataset.studySpace=current;
   document.documentElement.dataset.studyView=route.view;
   if(route.view==='area-estudo')renderHub(current);
+  lastApp=app(route.space)?route:null;
   if(route.view==='inicio'&&$('studyHomeSearchRoot')){$('studyHomeSearchRoot').innerHTML=searchMarkup('studyHomeSearch');bindSearch('studyHomeSearch');}
   renderBreadcrumb(route);
  }
+ let lastApp=null;
+ function syncApp(space,tab){
+  if(!app(space)||current!==space)return;
+  const route=appRoute(space,tab);
+  if(lastApp?.path===route.path&&location.hash==='#'+route.path)return;
+  lastApp=route;
+  if(location.hash!=='#'+route.path)history.replaceState(null,'','#'+route.path);
+  renderBreadcrumb(route);
+  globalThis.FurgNavigation?.markApp(route);
+ }
 
- globalThis.FurgStudyAreas={get,groups,menusFor,routeFor,contains,resolve,parse,activate,viewOf,current:()=>current,day:()=>get(current)?.day||'',
+ globalThis.FurgStudyAreas={get,app,apps,tl,syncApp,renderBreadcrumb,groups,menusFor,routeFor,contains,resolve,parse,activate,viewOf,current:()=>current,day:()=>get(current)?.day||'',
   open:page=>current==='engenharias'?undefined:shortcuts[page]?.open?.()};
 })();

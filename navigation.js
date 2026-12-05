@@ -5,7 +5,7 @@
  const groups={estudos:'Estudar',treinamento:'Exercícios',provas:'Provas',revisao:'Revisar'};
  const names=['areas',...Object.keys(groups)],owners={exercicios:'treinamento',vespera:'treinamento',dia2:'treinamento','matematica-lab':'treinamento',banco:'treinamento',enem:'treinamento',fuvest:'treinamento',anatomia:'treinamento',acervo:'provas',simulados:'provas',desempenho:'revisao',evolucao:'treinamento',leve:'treinamento',trilhas:'estudos',leituras:'estudos',biblioteca:'estudos',linguagens:'estudos',configuracoes:'estudos'};
  const topItems=()=>Array.from(nav.querySelectorAll('button')).filter(button=>!button.hidden);
- let adapter,opened='',bound=false,currentView='',returning=false,context='',routePath='';
+ let adapter,opened='',bound=false,currentView='',returning=false,context='',routePath='',lastRoute=null;
  const trail=[];
  function syncBack(){const b=$('pageBack');if(!b)return;b.disabled=!trail.length;b.title=trail.length?'Voltar à página anterior':'Visita outra seção para poder voltar';}
  function beforeNavigate(name){if(!name||name===currentView)return;if(currentView&&!returning){trail.push({view:currentView,y:typeof window!=='undefined'?window.scrollY||0:0});if(trail.length>40)trail.shift();}currentView=name;syncBack();}
@@ -20,15 +20,26 @@
  function position(){if(!opened)return;const b=trigger(opened),m=menu(opened);if(!b?.getBoundingClientRect||!m?.getBoundingClientRect)return;const r=b.getBoundingClientRect(),width=m.getBoundingClientRect().width||310,vw=typeof window!=='undefined'?window.innerWidth:1280,vh=typeof window!=='undefined'?window.innerHeight:900;if(m.style){m.style.left=Math.max(12,Math.min(r.left,vw-width-12))+'px';m.style.top=(r.bottom+9)+'px';m.style.maxHeight=Math.max(120,vh-r.bottom-25)+'px';}}
  function open(id,focus=false){if(!names.includes(id))return;close();opened=id;menu(id).hidden=false;trigger(id).setAttribute('aria-expanded','true');position();if(focus)items(id)[0]?.focus();}
  function configure(route) {
-  const {space,view,path}=route, study=globalThis.FurgStudyAreas, area=study.get(space);
+  const {space,view,path}=route, study=globalThis.FurgStudyAreas, area=study.get(space), app=study.app(space);
   routePath=path.split('/').slice(0,2).join('/');
-  const landing=view==='inicio', spaceLabel=area?(area.label||'Dia '+area.day):'Geral';
+  lastRoute=route;
+  const landing=view==='inicio', spaceLabel=app?study.tl(app.label):area?(area.label||'Dia '+area.day):'Geral';
+  // Inglês e Programação: abas próprias no lugar dos quatro grupos.
+  const tabs=$('navAppTabs');
+  if(tabs){
+   tabs.hidden=!app;
+   const key=app?space+':'+(globalThis.FurgLang?.get?.()||'pt'):'';
+   if(app&&tabs.dataset.key!==key){
+    tabs.dataset.key=key;
+    tabs.innerHTML=app.tabs.map(([tab,label,icon,short])=>`<button class="nav-trigger nav-tab" type="button" data-study-route="${space}/${tab}" data-app-tab="${tab}" aria-label="${study.tl(label)}"><span aria-hidden="true">${icon}</span><strong>${short?`<b class="nav-long">${study.tl(label)}</b><b class="nav-short">${study.tl(short)}</b>`:study.tl(label)}</strong></button>`).join('');
+   }
+  }
   trigger('areas').hidden=landing;
   trigger('areas').setAttribute('aria-label','Trocar área de estudo · '+spaceLabel);
-  $('navSpaceLabel').textContent=spaceLabel;
+  if(app)$('navSpaceLabel').innerHTML=`<b class="nav-long">${spaceLabel}</b><b class="nav-short">${globalThis.FurgLang?.get?.()==='en'?'Area':'Área'}</b>`;else $('navSpaceLabel').textContent=spaceLabel;
   for(const [id,label] of Object.entries(groups)){
    const button=trigger(id), title=button.querySelector('strong');
-   button.hidden=landing;
+   button.hidden=landing||!!app;
    if(title)title.textContent=space==='engenharias'&&id==='provas'?'Desafios':area?study.groups[id]:label;
    const general=$('navGeneral-'+id), scoped=$('navScoped-'+id);
    general.hidden=!!area;
@@ -66,7 +77,13 @@
   }
   for(const id of Object.keys(groups))trigger(id)?.classList.toggle('is-active',!direct&&owner===id);
   trigger('areas')?.classList.toggle('is-active',!!area);
-  const active=direct||trigger(owner);
+  let tabActive=null;
+  for(const b of $('navAppTabs')?.querySelectorAll('button')||[]){
+   const on=b.dataset.studyRoute===routePath;
+   b.classList.toggle('is-active',on);
+   if(on){b.setAttribute('aria-current','page');tabActive=b;}else b.removeAttribute('aria-current');
+  }
+  const active=tabActive||direct||trigger(owner);
   if(active?.getBoundingClientRect&&nav.getBoundingClientRect){
    const a=active.getBoundingClientRect(),n=nav.getBoundingClientRect();
    const left=a.left<n.left?a.left-n.left:a.right>n.right?a.right-n.right:0;
@@ -102,5 +119,8 @@
   if(typeof window!=='undefined'){window.addEventListener('resize',()=>{update();position();},{passive:true});window.addEventListener('scroll',position,{passive:true});}
   if($('pageBack')){$('pageBack').onclick=back;$('pageBack').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')e.stopPropagation();});}syncBack();update();
  }
- globalThis.FurgNavigation={init,configure,update,revealActive,afterNavigate,close,beforeNavigate,back,canGoBack:()=>!!trail.length,isOpen:()=>!!opened};
+ // A própria área mudou de aba (ex.: entrou no Laboratório pelo botão da página).
+ function markApp(route){routePath=route.path;if(!returning)currentView=route.path;revealActive();}
+ if(typeof document!=='undefined')document.addEventListener('furg:lang',()=>{if(lastRoute&&globalThis.FurgStudyAreas?.app(lastRoute.space)){configure(lastRoute);revealActive();globalThis.FurgStudyAreas.renderBreadcrumb({...lastRoute,path:routePath,tab:routePath.split('/')[1]||''});}});
+ globalThis.FurgNavigation={markApp,init,configure,update,revealActive,afterNavigate,close,beforeNavigate,back,canGoBack:()=>!!trail.length,isOpen:()=>!!opened};
 })();
