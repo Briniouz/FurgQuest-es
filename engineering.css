@@ -1,15 +1,17 @@
 [data-day="engineering"] { --day-bg:#292c4b; --day-glow:#62679b; --day-accent:#d6ddff; --day-soft:#e6e7f7; }
 [data-design="prisma"] [data-day="engineering"] { --prisma-card-glow:#a39ac5; --prisma-card-ink:#514b8b; --prisma-card-button:#e8e3f5; }
 [data-design="prisma"][data-theme="dark"] [data-day="engineering"] { --prisma-card-glow:#8274ac; --prisma-card-ink:#e4d8ff; --prisma-card-button:#39334d; }
-.study-choices { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.study-choices { grid-template-columns:repeat(6,minmax(0,1fr)); }
+.study-choices > .study-choice { grid-column: span 2; }
+.study-choices > .study-choice:nth-child(n+4) { grid-column: span 3; }
 .study-choice[data-day="engineering"] { min-width:0; }
 .study-choice[data-day="engineering"] .study-choice-art { width:54%; }
 .study-hub[data-day="engineering"] .study-hub-hero { --day-bg:#292c4b; --day-glow:#62679b; --day-accent:#d6ddff; --day-soft:#e6e7f7; }
 html[data-study-space="engenharias"] .study-day-links,
 html[data-study-space="engenharias"] :is(#lightLauncher,#studyGuideLauncher,#quickLookupLauncher) { display:none; }
 html[data-study-space="engenharias"] .page-heading { display:none; }
-@media(max-width:1180px) { .study-choices {grid-template-columns:repeat(2,minmax(0,1fr));} }
-@media(max-width:590px) { .study-choices {grid-template-columns:1fr;}.study-choice{min-height:212px;} }
+@media(max-width:1180px) { .study-choices {grid-template-columns:repeat(2,minmax(0,1fr));} .study-choices > .study-choice, .study-choices > .study-choice:nth-child(n+4) {grid-column:auto;} .study-choices > .study-choice:last-child:nth-child(odd) {grid-column:1/-1;} }
+@media(max-width:590px) { .study-choices {grid-template-columns:1fr;}.study-choice{min-height:212px;} .study-choices > .study-choice:last-child:nth-child(odd) {grid-column:auto;} }
 #engenharias { width:min(100%,1050px);margin-inline:auto;color:var(--ink); }
 #engenharias h1,#engenharias h2,#engenharias h3,#engenharias h4 { line-height:1.16;letter-spacing:-.025em; }
 #engenharias h1 { font-size:clamp(31px,4.1vw,54px);margin:0 0 13px; }

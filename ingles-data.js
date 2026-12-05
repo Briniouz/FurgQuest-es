@@ -339,3 +339,30 @@ globalThis.FURG_ENGLISH = {
    phrases: ['We went west very early.', 'What a wonderful view!', 'I want a vanilla waffle.']},
  ],
 };
+
+/* Versão em inglês dos títulos e explicações (modo EN da chave de idioma). */
+(() => {
+ const units = {
+  hello: ['First contact', 'Greet people, introduce yourself and start a conversation', 'Meeting someone on a call', 'You join a game call with someone from the United States.'],
+  routine: ['Daily routine', 'Times, what you do each day and how often', 'What is your day like?', 'An exchange student asks about your routine.'],
+  gym: ['Gym and sports', 'Workouts, running, soccer and the body', 'At the gym', 'Someone is using the bench you want.'],
+  food: ['Food and restaurants', 'Order, pay and talk about what you like', 'Ordering at a fast-food place', 'You are at the counter of a burger place.'],
+  clothes: ['Clothes and shopping', 'Size, price, style and the fitting room', 'At the store', 'You are looking for baggy jeans.'],
+  music: ['Music and production', 'Talk about your beats, artists and studio', 'Showing a beat', 'A producer from another country asks to hear your work.'],
+  tech: ['Tech and programming', 'Computers, code and what you build', 'Helping with a bug', 'On a call, a friend asks for help with a program.'],
+  games: ['Games and TV shows', 'Playing online, talking about episodes and recommending', 'After the match', 'You just played online with a friend from abroad.'],
+  college: ['College and studying', 'Classes, exams, questions and assignments', 'Asking a classmate for help', 'You are stuck on a calculus problem.'],
+  travel: ['Travel and directions', 'Airport, hotel and asking for directions', 'Lost in the city', 'You just arrived in a new city and need to find the hotel.'],
+ };
+ const sounds = {
+  th: ['TH: think and this', 'This sound does not exist in Portuguese. The tip of the tongue goes between your top and bottom teeth and air passes through. In “think” it is just air; in “this” your throat vibrates.', 'Swapping it for T, D, F or S: “tink”, “dis”, “fink”.'],
+  i: ['Short I and long I: ship and sheep', 'The long I (sheep, beat) is a stretched “ee” with a wide smile. The short I (ship, bit) is more relaxed, between “i” and “e”.', 'Making everything a long “ee”: “live” and “leave” become the same word.'],
+  end: ['No vowel at the end', 'Many English words end in a consonant. The sound stops dry, without the extra “i” or “e” we add in Portuguese.', 'Saying “bigui”, “Facebooki”, “clubi”. Cut the end: “big”, “book”, “club”.'],
+  ed: ['The past tense -ED', 'The -ED is almost never “ed”. After voiceless sounds (k, p, s, sh, ch, f) it becomes T: worked = “workt”. After other sounds it becomes D: played = “playd”. It is only “id” after T or D: wanted, needed.', 'Saying “work-ed”, “watch-ed”, “play-ed”.'],
+  h: ['H and R at the start', 'The English H is a light breath, like fogging up a window. The R at the start is made with the tongue pulled back, without touching the roof of the mouth.', 'Reading the initial R like the Portuguese H sound, so “house” and “rouse” sound the same, or dropping the H.'],
+  l: ['L at the end: people', 'An L at the end of a word is made with the tip of the tongue touching behind the top teeth. It does not turn into “u” like in Portuguese “Brasil”.', 'Saying “peepou”, “awu”. Touch the tongue at the end: people, all, cool.'],
+  w: ['W and V: west and vest', 'W is made with rounded lips and no teeth touching. V is made with the top teeth on the bottom lip, like in Portuguese.', 'Swapping W for V or a weak “u”: saying “vest” instead of “west”.'],
+ };
+ for (const u of globalThis.FURG_ENGLISH.units) { const e = units[u.id]; if (e) { u.titleEn = e[0]; u.detailEn = e[1]; u.dialogue.titleEn = e[2]; u.dialogue.sceneEn = e[3]; } }
+ for (const s of globalThis.FURG_ENGLISH.sounds) { const e = sounds[s.id]; if (e) { s.titleEn = e[0]; s.whatEn = e[1]; s.mistakeEn = e[2]; } }
+})();

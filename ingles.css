@@ -115,7 +115,13 @@ html[data-study-view="ingles"] .page-heading { display: none; }
 [data-design="prisma"] [data-day="english"] { --prisma-card-glow:#7fae8f; --prisma-card-ink:#2d5a43; --prisma-card-button:#dcefe3; }
 [data-design="prisma"][data-theme="dark"] [data-day="english"] { --prisma-card-glow:#4f9a78; --prisma-card-ink:#c6f0dc; --prisma-card-button:#24423a; }
 .study-choice[data-day="english"] { min-width:0; }
-@media (min-width:1181px) {
- [data-design="prisma"] .study-choice > strong { font-size: clamp(22px, 2.15vw, 34px); }
- .study-choice .study-choice-desc { font-size: 14px; }
-}
+
+
+/* Modo EN: traduções em português desfocadas até tocar */
+html[data-area-lang="en"] .en-pt:not(.is-open) { filter: blur(5px); cursor: pointer; user-select: none; transition: filter .2s; }
+html[data-area-lang="en"] .en-pt:not(.is-open):hover { filter: blur(3.5px); }
+html[data-area-lang="en"] .en-pt:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+.en-pt { display: inline; }
+p.en-pt, small.en-pt { display: block; }
+.en-example small.en-pt { display: block; color: var(--muted); font-size: 13px; }
+.en-line p small.en-pt { display: block; font-size: 13px; color: var(--muted); }
