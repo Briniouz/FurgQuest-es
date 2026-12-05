@@ -79,21 +79,32 @@
  async function listen() {
   if (take) { take.stop(); return null; }
   synth?.cancel();
-  let recorder = null, chunks = [], stream = null;
+  let recorder = null, chunks = [], stream = null, actx = null, meter = null, peak = 0;
   try {
    stream = await navigator.mediaDevices?.getUserMedia({audio: true});
    if (stream && globalThis.MediaRecorder) { recorder = new MediaRecorder(stream); recorder.ondataavailable = e => e.data.size && chunks.push(e.data); recorder.start(); }
-  } catch { stream = null; }
+   // Mede o volume enquanto grava: separa "microfone mudo" de "o reconhecimento não entendeu".
+   const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
+   if (stream && AC) {
+    actx = new AC(); const an = actx.createAnalyser(); an.fftSize = 1024; actx.createMediaStreamSource(stream).connect(an);
+    const buf = new Float32Array(an.fftSize);
+    meter = setInterval(() => { an.getFloatTimeDomainData(buf); for (const v of buf) peak = Math.max(peak, Math.abs(v)); }, 60);
+   }
+  } catch { if (!stream) stream = null; }
   return new Promise(resolve => {
-   let alts = [], finished = false, rec = null, timer, error = '';
+   let alts = [], interim = [], finished = false, rec = null, timer, error = '';
    const finish = () => {
-    if (finished) return; finished = true; clearTimeout(timer); take = null;
-    const end = () => { stream?.getTracks().forEach(t => t.stop()); resolve({alts, error, audio: chunks.length ? URL.createObjectURL(new Blob(chunks, {type: recorder?.mimeType || 'audio/webm'})) : null}); };
+    if (finished) return; finished = true; clearTimeout(timer); clearInterval(meter); take = null;
+    if (!alts.length && interim.length) alts = interim;
+    if (!alts.length && !error) error = stream && peak < 0.02 ? 'quiet' : 'no-match';
+    const end = () => { stream?.getTracks().forEach(t => t.stop()); actx?.close().catch(() => {}); resolve({alts, error, audio: chunks.length ? URL.createObjectURL(new Blob(chunks, {type: recorder?.mimeType || 'audio/webm'})) : null}); };
     if (recorder && recorder.state !== 'inactive') { recorder.onstop = end; recorder.stop(); } else end();
    };
    if (SR) {
-    rec = new SR(); rec.lang = 'en-US'; rec.maxAlternatives = 4; rec.interimResults = false; rec.continuous = false;
-    rec.onresult = e => { alts = [...e.results[0]].map(r => r.transcript); };
+    rec = new SR(); rec.lang = 'en-US'; rec.maxAlternatives = 4; rec.interimResults = true; rec.continuous = false;
+    // O resultado final às vezes vem vazio; o último parcial serve de reserva.
+    rec.onresult = e => { for (const r of e.results) { const list = [...r].map(x => x.transcript.trim()).filter(Boolean); if (!list.length) continue; if (r.isFinal) alts = list; else interim = list; } };
+    rec.onnomatch = () => { error ||= 'no-match'; };
     rec.onerror = e => { error = e.error || 'unknown'; };
     rec.onend = finish;
     try { rec.start(); } catch { finish(); }
@@ -130,6 +141,9 @@
   'service-not-allowed': 'The browser blocked speech recognition. In Chrome or Edge, allow the microphone in the lock next to the address.',
   'audio-capture': 'No working microphone found. Check that it is plugged in and selected as the input in Windows.',
   'language-not-supported': 'This browser does not recognize English. Use Chrome or Edge.',
+  'quiet': 'The recording came out almost silent. Check that the right microphone is selected (lock next to the address) and raise its volume or gain.',
+  'no-match': 'I heard your voice, but the browser did not recognize the words. Try again a bit slower and closer to the microphone. If your recording below sounds clear, the problem is the browser’s recognition service.',
+  'aborted': 'The listening was cut off before the end. Click again and speak.',
  };
  const ERRORS = {
   'no-speech': 'Não ouvi nada. Fala logo depois de clicar, um pouco mais alto, e espera um segundo antes de clicar em Parar.',
@@ -138,6 +152,9 @@
   'service-not-allowed': 'O navegador bloqueou o reconhecimento de fala. No Chrome ou no Edge, libera o microfone no cadeado ao lado do endereço.',
   'audio-capture': 'Não achei um microfone funcionando. Confere se ele está conectado e escolhido como entrada no Windows.',
   'language-not-supported': 'Este navegador não reconhece inglês. Usa o Chrome ou o Edge.',
+  'quiet': 'A gravação ficou quase em silêncio. Confere se o microfone certo está escolhido (no cadeado ao lado do endereço) e aumenta o volume ou o ganho dele.',
+  'no-match': 'Ouvi tua voz, mas o navegador não reconheceu as palavras. Tenta de novo um pouco mais devagar e perto do microfone. Se a tua gravação abaixo estiver clara, o problema é o serviço de reconhecimento do navegador.',
+  'aborted': 'A escuta foi interrompida antes do fim. Clica de novo e fala.',
  };
  function resultMarkup(target, r, audio, error = '') {
   if (!SR) return `<div class="en-result"><p class="en-muted">${L('Teu navegador não confere a pronúncia. Ouve a tua gravação e compara com a voz.', 'Your browser cannot check pronunciation. Listen to your recording and compare it with the voice.')}</p>${audio ? `<audio controls src="${audio}"></audio>` : ''}</div>`;
@@ -292,7 +309,7 @@
    <div class="en-term"><button class="en-play is-big" data-en="say" data-text="${esc(w.en)}" aria-label="${L('Ouvir', 'Listen')}">▶</button><strong>${esc(w.en)}</strong></div>
    ${s.flipped ? `${ptx(w.pt, 'p').replace('class="en-pt"', 'class="en-pt en-meaning"')}
     <p class="en-example"><button class="en-play" data-en="say" data-text="${esc(w.ex)}" aria-label="${L('Ouvir o exemplo', 'Listen to the example')}">▶</button><span>${esc(w.ex)}${ptx(w.exPt, 'small')}</span></p>
-    <div class="en-actions"><button class="outline" data-en="speak" data-text="${esc(w.en)}">🎙 ${L('Falar a palavra', 'Say the word')}</button><button class="outline" data-en="speak" data-text="${esc(w.ex)}">🎙 ${L('Falar o exemplo', 'Say the example')}</button></div>
+    <div class="en-actions"><button class="outline" data-en="speak" data-text="${esc(w.en)}">🎙 ${/\s/.test(w.en.trim()) ? L('Falar a expressão', 'Say the phrase') : L('Falar a palavra', 'Say the word')}</button><button class="outline" data-en="speak" data-text="${esc(w.ex)}">🎙 ${L('Falar o exemplo', 'Say the example')}</button></div>
     <div class="en-slot" id="enSlot">${s.result}</div>
     <div class="en-grade"><button class="quiet" data-en="grade" data-ok="0">${L('Não lembrava', 'I forgot')}</button><button class="primary" data-en="grade" data-ok="1">${L('Lembrei', 'I knew it')}</button></div>`
    : `<p class="en-muted">${L('Tenta lembrar o significado antes de virar. Fala a palavra em voz alta junto com a voz.', 'Try to remember the meaning before flipping. Say the word out loud along with the voice.')}</p><button class="primary" data-en="flip">${L('Ver significado', 'Show meaning')}</button>`}
