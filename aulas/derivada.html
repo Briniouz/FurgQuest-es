@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="pt-BR" data-area="engenharias"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Derivada: da secante à tangente · BriniouzStudy</title><link rel="icon" href="../briniouz-icon.ico">
+<script src="aula.js?v=20261205-aulas"></script>
+<link rel="stylesheet" href="kit/player.css?v=20261205-aulas"><link rel="stylesheet" href="aula.css?v=20261205-aulas">
+<style>
+svg .road { fill:var(--bg); stroke:var(--line); stroke-width:2 }
+svg .car { fill:var(--accent) }
+svg .ghost { fill:none; stroke:var(--faint); stroke-width:2.5; stroke-dasharray:6 6 }
+</style></head><body><div id="lesson"></div>
+<script src="kit/motion.js?v=20261205-aulas"></script><script src="kit/kit.js?v=20261205-aulas"></script><script src="kit/player.js?v=20261205-aulas"></script><script>
+'use strict';
+/* Caso único da aula: um carro sai do repouso com posição s(t) = t² (metros, segundos).
+   Velocidade em t = 2 s: s′(2) = 4 m/s. Tudo o que aparece na tela é calculado a partir de s. */
+const M = LessonMotion, K = LessonKit, A = FurgAula, n = A.num;
+const s = t => t * t;
+const P = A.plot({left: 76, top: 24, w: 560, h: 372, x0: 0, x1: 3.2, y0: 0, y1: 10});
+const axes = () => P.axes({xs: [0, 1, 2, 3], ys: [0, 2, 4, 6, 8, 10], xl: 't (s)', yl: 's (m)'});
+const secant = (a, b) => { const m = (s(b) - s(a)) / (b - a), y = t => s(a) + m * (t - a); const lo = Math.max(0.6, a - 4 / m), hi = Math.min(3.2, a + (10 - s(a)) / m); return {m, d: P.line(lo, y(lo), hi, y(hi))}; };
+const dot = (t, cls = '', r = 9) => `<circle class="pt ${cls}" cx="${P.X(t)}" cy="${P.Y(s(t))}" r="${r}"/>`;
+
+// 1 · Abertura: o carro em quatro instantes; as marcas se afastam.
+const abertura = {
+ id: 'abertura', kind: 'abertura', kicker: 'Derivada', title: 'Como o velocímetro sabe a velocidade num instante?',
+ steps: [{id: 'carro', label: '', duration: 2.2}],
+ render({time}) {
+  const X = m => 70 + m * 118, marks = [0, 1, 2, 3];
+  const car = M.segment(time, .2, 1.9, M.easeInOutCubic) * 2;
+  const body = `<rect class="road" x="40" y="96" width="1150" height="64" rx="32"/>` +
+   marks.map((t, i) => { const e = M.enter(time, .15 + i * .2, .45); return `<g ${K.rise(e)}><path class="ax" d="M${X(s(t))} 80V176"/><text class="lab" x="${X(s(t))}" y="60" text-anchor="middle">t = ${t} s</text><text class="mid" x="${X(s(t))}" y="214" text-anchor="middle" data-qa-text="m${t}">${s(t)} m</text></g>`; }).join('') +
+   `<rect class="car" x="${X(s(car)) - 26}" y="110" width="52" height="36" rx="12"/>` +
+   `<g ${K.rise(M.enter(time, 1.7, .5))}><rect x="${X(4) - 74}" y="236" width="148" height="56" rx="16" fill="var(--accent-soft)"/><text class="mid acc" x="${X(4)}" y="273" text-anchor="middle" data-qa-text="vel">4 m/s</text></g>`;
+  const Yn = m => 50 + m * 54;
+  const tall = `<rect class="road" x="150" y="20" width="64" height="560" rx="32"/>` +
+   marks.map((t, i) => { const e = M.enter(time, .15 + i * .2, .45); return `<g ${K.rise(e)}><path class="ax" d="M134 ${Yn(s(t))}H230"/><text class="lab" x="120" y="${Yn(s(t)) + 8}" text-anchor="end">t = ${t} s</text><text class="mid" x="248" y="${Yn(s(t)) + 10}">${s(t)} m</text></g>`; }).join('') +
+   `<rect class="car" x="164" y="${Yn(s(car)) - 22}" width="36" height="44" rx="11"/>` +
+   `<g ${K.rise(M.enter(time, 1.7, .5))}><rect x="236" y="${Yn(4) + 26}" width="126" height="50" rx="15" fill="var(--accent-soft)"/><text class="mid acc" x="299" y="${Yn(4) + 60}" text-anchor="middle">4 m/s</text></g>`;
+  return {html: K.diagram(body, {w: 1230, h: 300, narrow: {body: tall, w: 380, h: 600}}), caption: 'O carro sai do repouso e acelera. Em t = 2 s o velocímetro marca 4 m/s, mas velocidade não era distância ÷ tempo?'};
+ }
+};
+
+// 2 · As medidas: s = t².
+const medidas = {
+ id: 'medidas', kind: 'explicar', kicker: 'O caso', title: 'A posição do carro segue s = t²',
+ steps: [{id: 'tabela', label: '', duration: 1.2}, {id: 'trecho', label: '', duration: .6}],
+ render({state, time}) {
+  const ts = [0, 1, 2, 3], on = state.step === 1;
+  const row = (lab, f) => `<tr><th>${lab}</th>${ts.map((t, i) => `<td style="${M.enter(state.step === 0 ? time : 9, .1 + i * .18, .4).style}${on && t >= 2 ? ';background:var(--accent-soft);color:var(--accent-ink);font-weight:700' : ''}">${f(t)}</td>`).join('')}</tr>`;
+  return {html: `<div class="sc-center"><table class="sc-table" data-qa-text="tabela">${row('tempo (s)', t => t)}${row('posição (m)', t => s(t))}</table><p class="sc-sub">${on ? 'De 2 s a 3 s ele anda 9 − 4 = 5 metros.' : 'A cada segundo a distância percorrida cresce.'}</p></div>`,
+   caption: on ? 'Entre 2 s e 3 s: 5 metros em 1 segundo, ou seja, 5 m/s em média.' : 'Em 1 s ele está a 1 m; em 2 s, a 4 m; em 3 s, a 9 m.'};
+ }
+};
+
+// 3 · Revelação: média em intervalos cada vez menores.
+const media = {
+ id: 'media', kind: 'explicar', kicker: 'A pista', title: 'Velocidade média num intervalo cada vez menor',
+ steps: [{id: 'um', label: '', duration: .7}, {id: 'meio', label: '', duration: .7}, {id: 'decimo', label: '', duration: .7}],
+ render({state, time}) {
+  const rows = [[3, '1'], [2.5, '0,5'], [2.1, '0,1']].map(([b, h], i) => {
+   if (i > state.step) return '';
+   const e = M.enter(i === state.step ? time : 9, .05, .45);
+   return `<p style="${e.style}"><span class="dim">de 2 a ${n(b)} s:</span> (${n(s(b))} − 4) ÷ ${h} = <span class="${i === state.step ? 'hl' : ''}">${n((s(b) - 4) / (b - 2))} m/s</span></p>`;
+  }).join('');
+  const cap = ['Em 1 segundo a média é 5 m/s: maior que os 4 do velocímetro.', 'Em meio segundo, 4,5 m/s. Chegou mais perto.', 'Em um décimo de segundo, 4,1 m/s. O valor se aproxima de 4.'][state.step];
+  return {html: `<div class="sc-center"><div class="sc-math" data-qa-text="medias">${rows}</div></div>`, caption: cap};
+ }
+};
+
+// 4 · Vocabulário: secante.
+const secante = {
+ id: 'secante', kind: 'explicar', kicker: 'Vocabulário', title: 'Secante: a reta que corta a curva em dois pontos',
+ steps: [{id: 'reta', label: '', duration: 1.4}],
+ render({time}) {
+  const sc = secant(2, 3), d = M.segment(time, .4, 1.1, M.easeInOutCubic);
+  const visual = `<svg viewBox="0 0 680 440" role="img" aria-label="Parábola s = t² com a secante entre t = 2 e t = 3">${axes()}<path class="curve" d="${P.path(s, 0, 3.15)}"/>
+   <path class="sec" d="${sc.d}" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${(1 - d).toFixed(3)}"/>${dot(2, 'w')}${dot(3, 'w')}
+   <g ${K.rise(M.enter(time, 1, .4))}><text class="mid wrm" x="${P.X(2.62)}" y="${P.Y(7.6)}" text-anchor="end" data-qa-text="incl">inclinação 5</text></g></svg>`;
+  return {html: K.split({say: 'A inclinação da <span class="sc-term">secante</span> é a velocidade média.', read: 'No gráfico de posição por tempo, ligar os pontos de t = 2 e t = 3 dá uma reta. Ela sobe 5 metros a cada 1 segundo: a inclinação Δs ÷ Δt é exatamente a velocidade média do trecho.', visual}), caption: 'Subiu 5 m em 1 s: inclinação 5, a mesma média de 5 m/s.'};
+ }
+};
+
+// 5 · Mecanismo manipulável: o segundo ponto se aproxima de t = 2.
+const hs = [{value: '1', label: 'h = 1'}, {value: '0.5', label: 'h = 0,5'}, {value: '0.1', label: 'h = 0,1'}, {value: '0.01', label: 'h = 0,01'}];
+const aproximar = {
+ id: 'aproximar', kind: 'diagrama', kicker: 'O mecanismo', title: 'Aproxime o segundo ponto de t = 2',
+ initialInputs: {h: '0.1'},
+ controls: [{key: 'h', type: 'choice', label: 'Distância h', options: hs}],
+ auditCases: hs.map(o => ({id: 'h' + o.value, inputs: {h: o.value}})),
+ steps: [{id: 'inicio', label: '', duration: .5}, {id: 'aproxima', label: '', duration: 1.8}],
+ render({state, time}) {
+  const target = Number(state.inputs.h), p = state.step === 0 ? 0 : M.segment(time, .2, 1.6, M.easeInOutCubic);
+  const h = Math.exp(M.lerp(Math.log(1), Math.log(target), p)), sc = secant(2, 2 + h), m = 4 + h;
+  const body = `${axes()}<path class="curve" d="${P.path(s, 0, 3.15)}"/><path class="sec" d="${sc.d}"/>${dot(2, 'a')}${dot(2 + h, 'w', 8)}
+   <g transform="translate(700 70)"><text class="lab" x="0" y="0">segundo ponto</text><text class="big" x="0" y="50" data-qa-text="t2">t = ${n(2 + h, 2)} s</text>
+    <text class="lab" x="0" y="130">inclinação da secante</text><text class="big wrm" x="0" y="184" data-qa-text="m" data-value="${m.toFixed(4)}">${n(m, 2)} m/s</text>
+    <text class="lab" x="0" y="262">fórmula: 4 + h</text></g>`;
+  const tall = `${axes()}<path class="curve" d="${P.path(s, 0, 3.15)}"/><path class="sec" d="${sc.d}"/>${dot(2, 'a')}${dot(2 + h, 'w', 8)}
+   <text class="lab" x="76" y="490">inclinação da secante</text><text class="big wrm" x="76" y="540">${n(m, 2)} m/s</text>`;
+  const cap = state.step === 0 ? 'Escolha h e continue: o segundo ponto fica em t = 2 + h.' : p < 1 ? 'O ponto laranja escorrega pela curva até t = 2.' : target >= 1 ? 'Com h = 1, a média é 5 m/s. Tente um h menor.' : `Com h = ${n(target, 2)}, a média é ${n(4 + target, 2)} m/s: quanto menor h, mais perto de 4.`;
+  return {html: K.diagram(body, {w: 1000, h: 440, narrow: {body: tall, w: 680, h: 570}}), caption: cap};
+ }
+};
+
+// 6 · Por que dá 4: a conta para qualquer h.
+const conta = {
+ id: 'conta', kind: 'explicar', kicker: 'A conta', title: 'A média entre 2 e 2 + h é sempre 4 + h',
+ steps: [{id: 'def', label: '', duration: .6}, {id: 'expande', label: '', duration: .6}, {id: 'simplifica', label: '', duration: .6}, {id: 'limite', label: '', duration: .8}],
+ render({state, time}) {
+  const lines = ['<span class="dim">média =</span> ((2 + h)² − 2²) ÷ h', '<span class="dim">=</span> (4 + 4h + h² − 4) ÷ h', '<span class="dim">=</span> (4h + h²) ÷ h <span class="dim">=</span> <span class="w">4 + h</span>', '<span class="dim">h → 0:</span> <span class="hl">4 m/s</span>'];
+  const html = lines.map((l, i) => i > state.step ? '' : `<p style="${M.enter(i === state.step ? time : 9, .05, .45).style}">${l}</p>`).join('');
+  const cap = ['Começa pela definição: quanto andou ÷ quanto tempo passou.', 'Expande (2 + h)² = 4 + 4h + h².', 'O 4 cancela e o h divide: sobra 4 + h, igual ao que o gráfico mostrou.', 'Quando h encolhe até zero, sobra só 4. É a velocidade no instante t = 2.'][state.step];
+  return {html: `<div class="sc-center"><div class="sc-math" data-qa-text="conta">${html}</div></div>`, caption: cap};
+ }
+};
+
+// 7 · Vocabulário: tangente e derivada.
+const tangente = {
+ id: 'tangente', kind: 'explicar', kicker: 'Vocabulário', title: 'O limite das secantes é a tangente',
+ steps: [{id: 'tg', label: '', duration: 1.4}],
+ render({time}) {
+  const d = M.segment(time, .3, 1, M.easeInOutCubic), y = t => 4 + 4 * (t - 2);
+  const visual = `<svg viewBox="0 0 680 440" role="img" aria-label="Tangente à parábola em t = 2, inclinação 4">${axes()}<path class="curve" d="${P.path(s, 0, 3.15)}"/>
+   <path class="tan" d="${P.line(1, y(1), 3.2, y(3.2))}" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${(1 - d).toFixed(3)}"/>${dot(2, 'a')}
+   <g ${K.rise(M.enter(time, 1, .4))}><text class="mid acc" x="${P.X(2.25)}" y="${P.Y(3.2)}" data-qa-text="deriv">s′(2) = 4</text></g></svg>`;
+  return {html: K.split({say: 'A <span class="sc-term">derivada</span> é a inclinação da tangente.', read: 'A tangente toca a curva num ponto só e tem a direção da curva ali. Escreve-se s′(2) = 4: a derivada da posição em t = 2 é a velocidade naquele instante. É o número que o velocímetro mostra.', visual}), caption: 'A derivada da posição é a velocidade instantânea: s′(2) = 4 m/s.'};
+ }
+};
+
+// 8 · Prova real: a mesma conta vale em qualquer instante.
+const ts = [0, 0.5, 1, 1.5, 2, 2.5, 3].map(t => ({value: String(t), label: `${n(t)} s`}));
+const qualquer = {
+ id: 'qualquer', kind: 'diagrama', kicker: 'Para qualquer instante', title: 'A mesma conta dá s′(t) = 2t',
+ initialInputs: {t: '1'},
+ controls: [{key: 't', type: 'choice', label: 'Instante', options: ts}],
+ auditCases: [{id: 't0', inputs: {t: '0'}}, {id: 't3', inputs: {t: '3'}}],
+ steps: [{id: 'tg', label: '', duration: .8}],
+ render({state, time}) {
+  const t = Number(state.inputs.t), v = 2 * t, y = x => s(t) + v * (x - t), e = M.enter(time, .1, .5);
+  const lo = v ? Math.max(0, t - s(t) / v, t - 1.4) : 0, hi = v ? Math.min(3.2, t + (10 - s(t)) / v, t + 1.4) : 3.2;
+  const body = `${axes()}<path class="curve" d="${P.path(s, 0, 3.15)}"/><path class="tan" d="${P.line(lo, y(lo), hi, y(hi))}" opacity="${e.opacity.toFixed(3)}"/>${dot(t, 'a')}
+   <g transform="translate(700 90)"><text class="lab" x="0" y="0">((t + h)² − t²) ÷ h = 2t + h</text><text class="lab" x="0" y="40">h → 0: s′(t) = 2t</text>
+   <text class="big acc" x="0" y="130" data-qa-text="v" data-value="${v}">v = ${n(v)} m/s</text><text class="lab" x="0" y="172">em t = ${n(t)} s</text></g>`;
+  const tall = `${axes()}<path class="curve" d="${P.path(s, 0, 3.15)}"/><path class="tan" d="${P.line(lo, y(lo), hi, y(hi))}" opacity="${e.opacity.toFixed(3)}"/>${dot(t, 'a')}
+   <text class="lab" x="76" y="490">s′(t) = 2t</text><text class="big acc" x="76" y="540">v = ${n(v)} m/s</text>`;
+  const cap = t === 0 ? 'Em t = 0 a tangente é horizontal: o carro está parado.' : t === 2 ? 'Em t = 2: 2 × 2 = 4 m/s, o número do velocímetro.' : `Em t = ${n(t)} s: 2 × ${n(t)} = ${n(v)} m/s.`;
+  return {html: K.diagram(body, {w: 1060, h: 440, narrow: {body: tall, w: 680, h: 570}}), caption: cap};
+ }
+};
+
+const q1 = K.quiz({id: 'q1', kicker: 'Sua vez', title: 'Use a regra s′(t) = 2t',
+ question: 'Com s(t) = t², qual é a velocidade em t = 3 s?', hint: 'É a derivada no instante, não a posição.',
+ correct: '6', options: [{value: '6', label: '6 m/s'}, {value: '9', label: '9 m/s'}, {value: '7', label: '7 m/s'}],
+ feedback: {'6': 'Isso: s′(3) = 2 × 3 = 6 m/s. É a inclinação da tangente em t = 3.', '9': '9 é a posição s(3) = 3², em metros. A velocidade é a derivada: 2 × 3 = 6 m/s.', '7': '7 m/s é a média entre 3 s e 4 s: (16 − 9) ÷ 1. No instante t = 3 a velocidade é 2 × 3 = 6 m/s.'}});
+const q2 = K.quiz({id: 'q2', kicker: 'Sua vez', title: 'Uma secante bem curta',
+ question: 'Qual é a velocidade média entre t = 2 s e t = 2,1 s?', hint: 'A média entre 2 e 2 + h é 4 + h.',
+ correct: '4.1', options: [{value: '4.1', label: '4,1 m/s'}, {value: '4', label: '4 m/s'}, {value: '0.41', label: '0,41 m/s'}],
+ feedback: {'4.1': 'Certo: (4,41 − 4) ÷ 0,1 = 4,1 m/s. Pela fórmula, 4 + h com h = 0,1.', '4': '4 m/s é o valor no instante, quando h → 0. Com h = 0,1 ainda sobra: (4,41 − 4) ÷ 0,1 = 4,1.', '0.41': '0,41 m é quanto ele andou. Falta dividir pelo tempo: 0,41 ÷ 0,1 = 4,1 m/s.'}});
+
+const resumo = {
+ id: 'resumo', kind: 'resumo', kicker: 'Resumo', title: 'Três ideias para levar',
+ steps: [{id: 'cards', label: '', duration: 1.2}],
+ render({time}) {
+  return {html: K.cards([{icon: '╱', text: 'Secante: velocidade média.', sub: 'Inclinação Δs ÷ Δt entre dois pontos.'}, {icon: 'h→0', text: 'Encolha o intervalo.', sub: 'As médias chegam a um valor: o limite.'}, {icon: '∂', text: 'Derivada: inclinação da tangente.', sub: 's(t) = t² dá s′(t) = 2t.'}], time), caption: 'Próximo passo: a integral faz o caminho de volta, da velocidade para a distância.'};
+ }
+};
+
+const player = LessonPlayer.create({root: '#lesson', title: 'Derivada: da secante à tangente', lang: 'pt-BR',
+ slides: [abertura, medidas, media, secante, aproximar, conta, tangente, qualquer, q1, q2, resumo]});
+window.lesson = A.mount(player, '../index.html#engenharias');
+</script></body></html>

@@ -92,7 +92,7 @@
     <p>Em cada aula, entende a base, acompanha o exemplo e confere uma questão com alternativas.</p></div>
     ${a(lessonPath(next.id),done?'Continuar na primeira pendente →':'Começar pela base →','primary')}</div>
     ${shown.map(chapter=>`<div class="eng-map-group"><h3>${esc(chapter.title)} <small>· ${esc(chapter.source)}</small></h3><p>${esc(chapter.lead)}</p>
-     <ol class="guided-map-list">${chapterLessons(chapter).map(item=>lessonCard(item,state)).join('')}</ol></div>`).join('')}</section>
+     <ol class="guided-map-list">${chapterLessons(chapter).map(item=>lessonCard(item,state)).join('')}</ol></div>`).join('')}</section>${globalThis.FurgAulas?.section('engenharias')||''}
    <p class="aula-source">Trilha organizada pelo sumário de <em>Lições de Cálculo</em> (Felipe Guisoli e Prof. Engenheiro), capítulos 1 a 8. Pré-requisitos de Trigonometria e Geometria Analítica foram acrescentados antes do Cálculo. Explicações e problemas autorais.</p>
    <aside class="eng-video-note"><strong>Resoluções em vídeo</strong><p>Quando tiveres os vídeos, eles entram nas aulas. Os exemplos e as correções por escrito já estão disponíveis.</p></aside></div>`;
  }

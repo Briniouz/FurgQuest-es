@@ -144,3 +144,16 @@ html[data-study-space="engenharias"] .page-heading { display:none; }
 .eng-poly-table td { text-align:right; font-variant-numeric:tabular-nums; font-weight:700; }
 .eng-poly-table tr:nth-child(1) td { color:#2f9e5b; } .eng-poly-table tr:nth-child(2) td { color:#d9730d; }
 [data-theme="dark"] .eng-poly-table tr:nth-child(1) td { color:#5fd08c; } [data-theme="dark"] .eng-poly-table tr:nth-child(2) td { color:#f59e4b; }
+
+/* Aulas interativas (Engenharias e Programação) */
+.aulas-int { padding:16px; border-radius:18px; background:color-mix(in srgb, var(--surface) 80%, transparent); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
+.aulas-int h2 { margin:0 0 10px; font-size:18px; }
+.aulas-int-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:10px; }
+.aulas-int-card { --c:#5560c8; display:grid; grid-template-columns:auto 1fr auto; gap:12px; align-items:center; padding:14px; border-radius:14px; border:1px solid var(--line); background:var(--surface); color:var(--ink); text-decoration:none; }
+.aulas-int[data-area="programacao"] .aulas-int-card { --c:#b8650f; }
+[data-theme="dark"] .aulas-int-card { --c:#9aa3ff; } [data-theme="dark"] .aulas-int[data-area="programacao"] .aulas-int-card { --c:#f2a654; }
+.aulas-int-card:hover { border-color:var(--c); }
+.aulas-int-card strong { display:block; font-size:15.5px; } .aulas-int-card small { display:block; color:var(--muted); font-size:13px; margin-top:2px; }
+.aulas-int-icon { display:grid; place-items:center; width:42px; height:42px; border-radius:12px; background:color-mix(in srgb, var(--c) 14%, transparent); color:var(--c); font:800 17px/1 ui-monospace, Consolas, monospace; }
+.aulas-int-go { color:var(--c); font-size:13px; }
+.eng-view .aulas-int, .study-hub .aulas-int { margin-top:16px; }

@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="pt-BR" data-area="programacao"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Compilado ou interpretado? · BriniouzStudy</title><link rel="icon" href="../briniouz-icon.ico">
+<script src="aula.js?v=20261205-aulas"></script>
+<link rel="stylesheet" href="kit/player.css?v=20261205-aulas"><link rel="stylesheet" href="aula.css?v=20261205-aulas">
+<style>
+svg .node { fill:var(--bg); stroke:var(--line); stroke-width:2.5 }
+svg .node.on { fill:var(--accent-soft); stroke:var(--accent) }
+svg .node.cpu { fill:var(--ink) } svg .cpu-t { fill:var(--surface); font-size:26px; font-weight:760 }
+svg .nt { fill:var(--ink); font-size:25px; font-weight:680 } svg .ns { fill:var(--muted); font-size:19px; font-weight:550 }
+svg .arrow { stroke:var(--faint); stroke-width:3; fill:none; marker-end:url(#arr) }
+svg .arrow.on { stroke:var(--accent) }
+.duo { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,7fr); gap:24px; align-items:stretch; padding:clamp(16px,2.4vw,36px); width:100% }
+.duo .mock { max-width:none }
+.duo .mock { align-self:start } .duo .mock pre { min-height:180px; padding:16px 20px }
+.code { border-radius:16px; background:var(--bg); border:1px solid var(--line); font:clamp(15px,1.3vw,19px)/1.7 var(--mono); padding:18px 20px; margin:0; white-space:pre; overflow:hidden; text-align:left }
+.code .ln { color:var(--faint); margin-right:14px } .code .bad { background:var(--bad-soft); color:var(--bad); border-radius:4px; padding:0 3px }
+.code-name { font:600 13px var(--font); color:var(--muted); margin:0 0 8px }
+@media (max-width:760px) { .duo { grid-template-columns:1fr; gap:14px } .code { font-size:13px; padding:12px 14px } .duo .mock pre { min-height:0 } svg .nt { font-size:30px } svg .ns { font-size:24px } }
+</style></head><body><div id="lesson"></div>
+<script src="kit/motion.js?v=20261205-aulas"></script><script src="kit/kit.js?v=20261205-aulas"></script><script src="kit/player.js?v=20261205-aulas"></script><script>
+'use strict';
+/* Caso único: o mesmo "Olá, mundo!" em C++, Java e Python, e o mesmo erro de digitação nos dois primeiros.
+   As saídas dos terminais foram conferidas com g++ 13, javac 21 e Python 3.13. */
+const M = LessonMotion, K = LessonKit, A = FurgAula, L = A.L, esc = M.escape;
+const HELLO = L('Olá, mundo!', 'Hello, world!'), SIM = L('simulação', 'simulation');
+const DEFS = `<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>`;
+const node = (x, y, w, title, sub, cls = '', o = 1) => `<g opacity="${M.clamp(o).toFixed(3)}"><rect class="node ${cls}" x="${x - w / 2}" y="${y - 46}" width="${w}" height="92" rx="20"/>${cls.includes('cpu') ? `<text class="cpu-t" x="${x}" y="${y + 9}" text-anchor="middle">${title}</text>` : `<text class="nt mono" x="${x}" y="${y + (sub ? -2 : 9)}" text-anchor="middle">${title}</text>${sub ? `<text class="ns" x="${x}" y="${y + 28}" text-anchor="middle">${sub}</text>` : ''}`}</g>`;
+const arrow = (x1, y1, x2, y2, on, o = 1) => `<path class="arrow ${on ? 'on' : ''}" d="M${x1} ${y1}L${x2} ${y2}" opacity="${M.clamp(o).toFixed(3)}"/>`;
+// Uma esteira horizontal (desktop) ou vertical (celular) com as etapas de uma linguagem.
+function lane(stages, p, {wide = true, y = 0, on = true} = {}) {
+ const n = stages.length, gap = wide ? 1100 / n : 0, w = wide ? Math.min(230, gap - 50) : 330;
+ const pos = i => wide ? [gap * i + gap / 2 + 20, y] : [210, 70 + i * 150];
+ let s = '';
+ stages.forEach((st, i) => {
+  const [x, yy] = pos(i), o = M.segment(p, i / n, i / n + .25);
+  if (i) { const [px, py] = pos(i - 1); s += wide ? arrow(px + w / 2 + 6, yy, x - w / 2 - 10, yy, on, o) : arrow(x, py + 52, x, yy - 56, on, o); }
+  s += node(x, yy, w, st[0], st[1], st[2] || '', o);
+ });
+ return s;
+}
+
+const abertura = {
+ id: 'abertura', kind: 'abertura', kicker: L('Compilado × interpretado', 'Compiled × interpreted'), title: L('Por que o C++ precisa ser compilado e o Python não?', 'Why does C++ need compiling and Python does not?'),
+ steps: [{id: 'f', label: '', duration: 1.4}],
+ render({time}) {
+  const files = [['main.cpp', 'C++'], ['Main.java', 'Java'], ['ola.py', 'Python']];
+  const body = DEFS + files.map(([f, l], i) => node(200 + i * 360, 90, 290, f, l, '', M.enter(time, .15 + i * .25, .5).opacity)).join('') +
+   `<text class="lab" x="560" y="200" text-anchor="middle" opacity="${M.enter(time, 1, .4).opacity.toFixed(3)}">${L('três arquivos, a mesma mensagem: ', 'three files, the same message: ')}${esc(HELLO)}</text>`;
+  const tall = DEFS + files.map(([f, l], i) => node(210, 70 + i * 140, 340, f, l, '', M.enter(time, .15 + i * .25, .5).opacity)).join('');
+  return {html: K.diagram(body, {w: 1120, h: 220, narrow: {body: tall, w: 420, h: 420}}), caption: L('O processador só entende código de máquina. Cada linguagem chega lá por um caminho diferente.', 'The processor only understands machine code. Each language gets there by a different road.')};
+ }
+};
+
+const python = {
+ id: 'python', kind: 'mock', kicker: L('Na prática', 'In practice'), title: L('No Python, tu roda o arquivo direto', 'In Python you run the file directly'),
+ steps: [{id: 'run', label: '', duration: 1.6}],
+ render({state, time}) {
+  return {html: K.terminal(state, time, [[{type: true, text: 'python3 ola.py', at: .1}, {text: HELLO, at: 1, cls: 'ok'}]], {title: 'terminal', prompt: 'daniel@brinio:~$ ', badge: SIM}), caption: L('Um comando só: o programa python3 lê o arquivo e já executa.', 'A single command: the python3 program reads the file and runs it.')};
+ }
+};
+
+const cpp = {
+ id: 'cpp', kind: 'mock', kicker: L('Na prática', 'In practice'), title: L('No C++, primeiro compila, depois roda', 'In C++ you compile first, then run'),
+ steps: [{id: 'compila', label: '', duration: 2.2}, {id: 'roda', label: '', duration: 1.3}],
+ render({state, time}) {
+  const ps = 'daniel@brinio:~$ ';
+  const script = [[{type: true, text: 'g++ main.cpp -o ola', at: .1, prompt: ps}, {type: true, text: 'ls', at: 1.2, prompt: ps}, {text: 'main.cpp  ola', at: 1.6, hl: 1.7}],
+   [{type: true, text: './ola', at: .1, prompt: ps}, {text: HELLO, at: .7, cls: 'ok'}]];
+  return {html: K.terminal(state, time, script, {title: 'terminal', prompt: ps, badge: SIM}),
+   caption: state.step === 0 ? L('O g++ não mostra nada quando dá certo, mas criou um arquivo novo: ola.', 'g++ prints nothing on success, but it created a new file: ola.') : L('Agora o que roda é o ola, já traduzido. O main.cpp nem é lido.', 'Now what runs is ola, already translated. main.cpp is not even read.')};
+ }
+};
+
+const compilador = {
+ id: 'compilador', kind: 'diagrama', kicker: L('Vocabulário', 'Vocabulary'), title: L('Compilador: traduz tudo antes de rodar', 'Compiler: translates everything before running'),
+ steps: [{id: 'traduz', label: '', duration: 2}, {id: 'roda', label: '', duration: .8}],
+ render({state, time}) {
+  const p = state.step === 0 ? M.segment(time, 0, 1.8) : 1, run = state.step === 1 ? M.enter(time, .1, .5).opacity : 0;
+  const st = [['main.cpp', L('texto que tu escreve', 'text you write')], ['g++', L('compilador', 'compiler'), 'on'], ['ola', L('código de máquina', 'machine code')]];
+  const body = DEFS + lane(st, p, {y: 110}) + `<g opacity="${run.toFixed(3)}">${arrow(840, 168, 840, 236, true)}${node(840, 290, 220, 'CPU', '', 'cpu')}<text class="lab" x="840" y="372" text-anchor="middle">${L('roda quantas vezes quiser', 'runs as often as you like')}</text></g>`;
+  const tall = DEFS + lane(st, p, {wide: false}) + `<g opacity="${run.toFixed(3)}">${arrow(210, 422, 210, 476, true)}${node(210, 530, 330, 'CPU', '', 'cpu')}</g>`;
+  return {html: K.diagram(body, {w: 1140, h: 390, narrow: {body: tall, w: 420, h: 590}}), caption: state.step === 0 ? L('O compilador lê o programa inteiro e escreve outro arquivo, em código de máquina.', 'The compiler reads the whole program and writes another file, in machine code.') : L('Depois disso a CPU executa o ola direto, sem o g++ por perto.', 'After that the CPU runs ola directly, with no g++ around.')};
+ }
+};
+
+const interpretador = {
+ id: 'interpretador', kind: 'diagrama', kicker: L('Vocabulário', 'Vocabulary'), title: L('Interpretador: lê e executa linha por linha', 'Interpreter: reads and runs line by line'),
+ steps: [{id: 'l1', label: '', duration: .9}, {id: 'l2', label: '', duration: .9}, {id: 'l3', label: '', duration: .9}],
+ render({state, time}) {
+  const lines = ['nome = "Daniel"', 'print("Oi,", nome)', 'print(2 + 3)'], outs = ['', 'Oi, Daniel', '5'];
+  const k = state.step, pulse = M.pulse(time, .1, .7);
+  const code = lines.map((l, i) => `<g><rect x="30" y="${44 + i * 66}" width="430" height="54" rx="12" fill="${i === k ? 'var(--accent-soft)' : 'var(--bg)'}" stroke="${i === k ? 'var(--accent)' : 'var(--line)'}" stroke-width="2"/><text class="ns mono" x="48" y="${79 + i * 66}">${i + 1}</text><text class="nt mono" x="84" y="${80 + i * 66}" style="font-size:22px">${esc(l)}</text></g>`).join('');
+  const shown = outs.slice(0, k + 1).filter(Boolean);
+  const body = DEFS + code + arrow(470, 71 + k * 66, 560, 150, true) + node(680, 150, 230, 'python3', L('interpretador', 'interpreter'), 'on') + arrow(800, 150, 880, 150, true) +
+   `<rect x="890" y="60" width="240" height="180" rx="16" fill="#16181d"/><text x="910" y="96" fill="#9aa0aa" style="font-size:18px;font-weight:600">${L('saída', 'output')}</text>${shown.map((o, i) => `<text class="mono" x="910" y="${140 + i * 40}" fill="#5ee0a5" style="font-size:22px" opacity="${i === shown.length - 1 && outs[k] ? (.4 + .6 * M.segment(time, .3, .7)).toFixed(3) : 1}">${esc(o)}</text>`).join('')}
+   <circle cx="680" cy="150" r="${(56 + 10 * pulse).toFixed(1)}" fill="none" stroke="var(--accent)" stroke-width="3" opacity="${(pulse * .6).toFixed(3)}"/>`;
+  const tall = DEFS + code + arrow(245, 238, 245, 290, true) + node(245, 340, 300, 'python3', L('interpretador', 'interpreter'), 'on') + arrow(245, 392, 245, 440, true) +
+   `<rect x="30" y="450" width="430" height="150" rx="16" fill="#16181d"/>${shown.map((o, i) => `<text class="mono" x="54" y="${500 + i * 44}" fill="#5ee0a5" style="font-size:28px">${esc(o)}</text>`).join('')}`;
+  const cap = [L('Linha 1: guarda o nome. Nada aparece ainda.', 'Line 1: stores the name. Nothing shows yet.'), L('Linha 2: traduz e executa na hora. Sai “Oi, Daniel”.', 'Line 2: translated and run on the spot. “Oi, Daniel” comes out.'), L('Linha 3: mesma coisa. Nenhum arquivo novo foi criado.', 'Line 3: same thing. No new file was created.')][k];
+  return {html: K.diagram(body, {w: 1150, h: 270, narrow: {body: tall, w: 490, h: 620}}), caption: cap};
+ }
+};
+
+const caminhos = [{value: 'cpp', label: 'C++'}, {value: 'java', label: 'Java'}, {value: 'python', label: 'Python'}];
+const tres = {
+ id: 'tres', kind: 'diagrama', kicker: L('O mecanismo', 'The mechanism'), title: L('Três caminhos até a CPU', 'Three roads to the CPU'),
+ initialInputs: {lang: 'java'}, controls: [{key: 'lang', type: 'choice', label: L('Linguagem', 'Language'), options: caminhos}],
+ auditCases: caminhos.map(c => ({id: c.value, inputs: {lang: c.value}})),
+ steps: [{id: 'c', label: '', duration: 1.6}],
+ render({state, time}) {
+  const lanes = {
+   cpp: [['main.cpp', ''], ['g++', L('compila', 'compiles')], ['ola', L('máquina', 'machine')], ['CPU', '', 'cpu']],
+   java: [['Main.java', ''], ['javac', L('compila', 'compiles')], ['Main.class', 'bytecode'], ['java', L('JVM interpreta', 'JVM interprets')], ['CPU', '', 'cpu']],
+   python: [['ola.py', ''], ['python3', L('interpreta', 'interprets')], ['CPU', '', 'cpu']],
+  };
+  const sel = state.inputs.lang, st = lanes[sel].map(x => x[2] ? x : [x[0], x[1], 'on']);
+  const body = DEFS + lane(st, M.segment(time, 0, 1.4), {y: 90});
+  const tall = DEFS + lane(st, M.segment(time, 0, 1.4), {wide: false});
+  const cap = {cpp: L('C++: compila uma vez para código de máquina; depois a CPU roda direto.', 'C++: compiled once to machine code; then the CPU runs it directly.'),
+   java: L('Java fica no meio: javac compila para bytecode, e a JVM traduz o bytecode enquanto roda.', 'Java sits in between: javac compiles to bytecode, and the JVM translates it while running.'),
+   python: L('Python: o interpretador lê o arquivo e executa enquanto lê.', 'Python: the interpreter reads the file and runs it as it reads.')}[sel];
+  return {html: K.diagram(body, {w: 1140, h: 180, narrow: {body: tall, w: 420, h: 60 + lanes[sel].length * 150}}), caption: cap};
+ }
+};
+
+const erro = {
+ id: 'erro', kind: 'mock', kicker: L('Prova real', 'Real test'), title: L('Um erro de digitação: quando ele aparece?', 'A typo: when does it show up?'),
+ steps: [{id: 'cpp', label: '', duration: 1.6}, {id: 'py', label: '', duration: 1.6}],
+ render({state, time}) {
+  const ps = 'daniel@brinio:~$ ', py = state.step === 1, l1 = L('linha 1', 'line 1'), l2 = L('linha 2', 'line 2'), l3 = L('linha 3', 'line 3');
+  const code = py ? [`print("${l1}")`, `print("${l2}")`, `<span class="bad">pirnt</span>("${l3}")`] : ['int main() {', `    cout &lt;&lt; "${l1}" &lt;&lt; endl;`, `    cout &lt;&lt; "${l2}" &lt;&lt; endl;`, `    <span class="bad">cot</span> &lt;&lt; "${l3}" &lt;&lt; endl;`, '}'];
+  const first = py ? 1 : 4;
+  const codeHtml = `<div><p class="code-name">${py ? 'ola.py' : 'main.cpp'}</p><pre class="code">${code.map((c, i) => `<span class="ln">${i + first}</span>${c}`).join('\n')}</pre></div>`;
+  const script = py ? [[{type: true, text: 'python3 ola.py', at: .1, prompt: ps}, {text: l1, at: .7, cls: 'ok'}, {text: l2, at: .8, cls: 'ok'}, {text: 'Traceback (most recent call last):', at: 1.1, cls: 'warn'}, {text: `NameError: name 'pirnt' is not defined. Did you mean: 'print'?`, at: 1.2, cls: 'warn', hl: 1.3}]]
+   : [[{type: true, text: 'g++ main.cpp -o ola', at: .1, prompt: ps}, {text: `main.cpp:7:5: error: 'cot' was not declared in this scope`, at: .8, cls: 'warn', hl: .9}, {type: true, text: 'ls', at: 1.1, prompt: ps}, {text: 'main.cpp', at: 1.4}]];
+  const term = K.terminal({step: 0}, time, script, {title: 'terminal', prompt: ps, badge: SIM}).replace(/^<div class="sc-center">|<\/div>$/g, '');
+  return {html: `<div class="duo">${codeHtml}${term}</div>`, caption: py ? L('O Python executa as linhas 1 e 2 e só tropeça quando chega na 3.', 'Python runs lines 1 and 2 and only trips when it reaches line 3.') : L('O g++ recusa o programa inteiro: nenhuma linha roda e o ola nem é criado.', 'g++ rejects the whole program: no line runs and ola is not even created.')};
+ }
+};
+
+const velocidade = {
+ id: 'velocidade', kind: 'explicar', kicker: L('A troca', 'The trade-off'), title: L('Compilar dá trabalho, mas rende velocidade', 'Compiling takes a step, but buys speed'),
+ steps: [{id: 'n', label: '', duration: 1.2}],
+ render({time}) {
+  const a = M.enter(time, .1, .5), b = M.enter(time, .45, .5);
+  return {html: `<div class="sc-center"><div style="display:flex;gap:clamp(24px,6vw,90px);flex-wrap:wrap;justify-content:center">
+   <div style="${a.style}"><p class="sc-label">C++</p><p class="sc-big" style="color:var(--accent)" data-qa-text="cpp">0,1 s</p></div>
+   <div style="${b.style}"><p class="sc-label">Python</p><p class="sc-big" data-qa-text="py">6,3 s</p></div></div>
+   <p class="sc-sub" style="max-width:46ch">${L('O mesmo laço de 100 milhões de voltas, medido num computador. Os números mudam de máquina para máquina; a diferença de dezenas de vezes costuma ficar.', 'The same 100-million-step loop, timed on one computer. The numbers change between machines; a gap of tens of times usually remains.')}</p></div>`,
+   caption: L('Python troca velocidade por agilidade: tu muda e roda na hora. C++ e Java pedem a etapa de compilar e rodam mais rápido.', 'Python trades speed for agility: change and run at once. C++ and Java need the compile step and run faster.')};
+ }
+};
+
+const q1 = K.quiz({id: 'q1', lang: A.playerLang, kicker: L('Sua vez', 'Your turn'), title: L('Depois de editar', 'After editing'),
+ question: L('Tu mudou uma linha do main.cpp. O que falta para o ./ola mostrar a mudança?', 'You changed a line in main.cpp. What is needed before ./ola shows the change?'), hint: L('O ola é um arquivo separado, criado pelo g++.', 'ola is a separate file, created by g++.'),
+ correct: 'compila', options: [{value: 'compila', label: L('Compilar de novo', 'Compile again')}, {value: 'nada', label: L('Nada, o ./ola já lê o main.cpp', 'Nothing, ./ola reads main.cpp')}, {value: 'python', label: 'python3 main.cpp'}],
+ feedback: {compila: L('Isso: o ola é uma tradução antiga. Roda g++ main.cpp -o ola de novo para gerar a nova.', 'Right: ola is an old translation. Run g++ main.cpp -o ola again to build the new one.'), nada: L('O ./ola não abre o main.cpp: ele é o código de máquina gerado na última compilação. Sem compilar de novo, roda a versão antiga.', './ola does not open main.cpp: it is the machine code from the last compile. Without compiling again, the old version runs.'), python: L('O python3 só entende Python; com C++ ele dá erro de sintaxe. Para C++, compila de novo com g++.', 'python3 only understands Python; on C++ it gives a syntax error. For C++, compile again with g++.')}});
+const q2 = K.quiz({id: 'q2', lang: A.playerLang, kicker: L('Sua vez', 'Your turn'), title: L('Erro no meio do caminho', 'An error halfway'),
+ question: L('O ola.py tem um nome errado na linha 5. O que acontece com as linhas 1 a 4?', 'ola.py has a wrong name on line 5. What happens to lines 1 to 4?'), hint: L('Lembra: o interpretador executa enquanto lê.', 'Remember: the interpreter runs as it reads.'),
+ correct: 'rodam', options: [{value: 'rodam', label: L('Rodam, e o programa para na 5', 'They run, and it stops at 5')}, {value: 'nenhuma', label: L('Nenhuma roda', 'None of them run')}, {value: 'pula', label: L('O Python pula a linha 5', 'Python skips line 5')}],
+ feedback: {rodam: L('Certo: as linhas 1 a 4 executam e mostram o que tiverem que mostrar; o NameError para tudo na 5.', 'Right: lines 1 to 4 run and print whatever they print; the NameError stops everything at 5.'), nenhuma: L('Isso acontece no C++, que recusa o programa inteiro ao compilar. O Python só descobre o erro quando chega na linha 5.', 'That is what C++ does, rejecting the whole program at compile time. Python only finds the error when it reaches line 5.'), pula: L('O Python não pula erros: ele para e mostra o Traceback. As linhas 1 a 4 já rodaram antes disso.', 'Python does not skip errors: it stops and shows the Traceback. Lines 1 to 4 already ran before that.')}});
+
+const resumo = {
+ id: 'resumo', kind: 'resumo', kicker: L('Resumo', 'Summary'), title: L('Três ideias para levar', 'Three ideas to keep'),
+ steps: [{id: 'c', label: '', duration: 1.2}],
+ render({time}) {
+  return {html: K.cards([{icon: '⚙', text: L('Compilador traduz antes.', 'A compiler translates first.'), sub: L('C++: erros aparecem antes de rodar.', 'C++: errors show before running.')}, {icon: '▶', text: L('Interpretador traduz enquanto roda.', 'An interpreter translates while running.'), sub: L('Python: muda e roda na hora.', 'Python: change and run at once.')}, {icon: '☕', text: L('Java faz as duas coisas.', 'Java does both.'), sub: L('javac → bytecode → JVM.', 'javac → bytecode → JVM.')}], time), caption: L('Na Área 5 tu escreve e roda C++, Java e Python de verdade.', 'In Area 5 you write and run real C++, Java and Python.')};
+ }
+};
+
+const player = LessonPlayer.create({root: '#lesson', title: L('Compilado ou interpretado?', 'Compiled or interpreted?'), lang: A.playerLang, slides: [abertura, python, cpp, compilador, interpretador, tres, erro, velocidade, q1, q2, resumo]});
+window.lesson = A.mount(player, '../index.html#programacao');
+</script></body></html>

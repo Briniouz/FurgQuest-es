@@ -1,0 +1,49 @@
+/* Aulas interativas do BriniouzStudy: cores do site e tema escuro sobre o player do kit. */
+:root { --accent:#5560c8; --accent-soft:#eceefd; --accent-ink:#3a43a3; --warm:#d9822b; --warm-soft:#fbeedd; --curve:#14161b; }
+html[data-area="programacao"] { --accent:#b8650f; --accent-soft:#f8ecdc; --accent-ink:#8a4a07; --warm:#2a64c4; --warm-soft:#e4edfc; }
+html[data-theme="dark"] { --bg:#121019; --surface:#1c1925; --ink:#ece9f4; --muted:#a6a0b6; --faint:#6f6982; --line:#2f2a3c; --curve:#ece9f4;
+ --accent:#9aa3ff; --accent-soft:#2a2c4d; --accent-ink:#c9ceff; --warm:#f0a35a; --warm-soft:#3c2b1b; --good:#5fd08c; --good-soft:#163828; --bad:#f08a6a; --bad-soft:#3d2119; color-scheme:dark; }
+html[data-theme="dark"][data-area="programacao"] { --accent:#f2a654; --accent-soft:#3d2c18; --accent-ink:#ffd3a1; --warm:#7fb0ff; --warm-soft:#1d2a40; }
+html[data-theme="dark"] .lp-scene { box-shadow:0 1px 2px #0006, 0 14px 40px #0005; }
+html[data-theme="dark"] .sc-feedback { color:#c9f2da; } html[data-theme="dark"] .sc-feedback.wrong { color:#ffd6c8; }
+html[data-theme="dark"] .app-toast { color:#c9f2da; }
+html[data-theme="dark"] .mock { box-shadow:0 20px 50px #0008; border:1px solid #2f2a3c; }
+.lp-primary { background:var(--accent); color:#fff; box-shadow:0 6px 18px color-mix(in srgb, var(--accent) 35%, transparent); }
+.lp-primary:hover:not(:disabled) { background:color-mix(in srgb, var(--accent) 86%, #000); }
+html[data-theme="dark"] .lp-primary { color:#15131c; }
+html[data-theme="dark"] .lp-primary:hover:not(:disabled) { background:color-mix(in srgb, var(--accent) 86%, #fff); }
+.lp-home { display:inline-flex; align-items:center; gap:6px; flex:none; padding:8px 12px; border-radius:10px; color:var(--muted); font-size:14px; font-weight:600; text-decoration:none; }
+.lp-home:hover { background:color-mix(in srgb, var(--line) 70%, transparent); color:var(--ink); }
+.lp-top { gap:16px; }
+/* desenhos */
+svg .ax { stroke:var(--faint); stroke-width:2; fill:none }
+svg .grid { stroke:var(--line); stroke-width:1.5; fill:none }
+svg .tick { fill:var(--muted); font-size:20px; font-weight:550 }
+svg .axl { fill:var(--muted); font-size:22px; font-weight:650 }
+svg .curve { stroke:var(--curve); stroke-width:4; fill:none; stroke-linecap:round }
+svg .sec { stroke:var(--warm); stroke-width:4.5; fill:none; stroke-linecap:round }
+svg .tan { stroke:var(--accent); stroke-width:5; fill:none; stroke-linecap:round }
+svg .pt { fill:var(--surface); stroke:var(--ink); stroke-width:3.5 }
+svg .pt.a { stroke:var(--accent); fill:var(--accent) } svg .pt.w { stroke:var(--warm); fill:var(--warm) }
+svg .big { fill:var(--ink); font-size:40px; font-weight:760; font-variant-numeric:tabular-nums }
+svg .mid { fill:var(--ink); font-size:28px; font-weight:650 }
+svg .lab { fill:var(--muted); font-size:22px; font-weight:600 }
+svg .mono { font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace }
+svg .acc { fill:var(--accent) } svg .wrm { fill:var(--warm) }
+svg .bar { fill:color-mix(in srgb, var(--accent) 30%, transparent); stroke:var(--accent); stroke-width:2.5 }
+svg .gap { fill:color-mix(in srgb, var(--warm) 38%, transparent) }
+svg .box { fill:var(--bg); stroke:var(--line); stroke-width:2.5 }
+svg .box.on { stroke:var(--accent); fill:var(--accent-soft) }
+svg .flow { stroke:var(--faint); stroke-width:3; fill:none; stroke-dasharray:2 9; stroke-linecap:round }
+svg .flow.on { stroke:var(--accent); stroke-dasharray:none }
+.sc-math { font:600 clamp(22px,2.4vw,34px)/1.5 var(--font); font-variant-numeric:tabular-nums; text-align:left; display:grid; gap:6px }
+.sc-math .dim { color:var(--muted) } .sc-math .hl { color:var(--accent) } .sc-math .w { color:var(--warm) }
+.sc-table { border-collapse:collapse; font-size:clamp(20px,2.3vw,34px); font-variant-numeric:tabular-nums }
+.sc-table th, .sc-table td { padding:.45em 1em; border-bottom:1px solid var(--line); text-align:center }
+.sc-table th { color:var(--muted); font-weight:600; font-size:.85em }
+.sc-table .on td { background:var(--accent-soft); color:var(--accent-ink); font-weight:700 }
+@media (max-width:760px) {
+ svg .tick { font-size:30px } svg .axl { font-size:30px } svg .lab { font-size:30px } svg .mid { font-size:34px } svg .big { font-size:54px }
+ .sc-table { font-size:19px } .sc-table th, .sc-table td { padding:.45em .6em }
+ .sc-math { font-size:21px }
+}

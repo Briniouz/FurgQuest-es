@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="pt-BR" data-area="engenharias"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Integral: soma de retângulos · BriniouzStudy</title><link rel="icon" href="../briniouz-icon.ico">
+<script src="aula.js?v=20261205-aulas"></script>
+<link rel="stylesheet" href="kit/player.css?v=20261205-aulas"><link rel="stylesheet" href="aula.css?v=20261205-aulas">
+<style>svg .area { fill:color-mix(in srgb, var(--accent) 26%, transparent) }</style>
+</head><body><div id="lesson"></div>
+<script src="kit/motion.js?v=20261205-aulas"></script><script src="kit/kit.js?v=20261205-aulas"></script><script src="kit/player.js?v=20261205-aulas"></script><script>
+'use strict';
+/* Caso único: o mesmo carro da aula de derivada, agora pela velocidade v(t) = 2t (m/s).
+   Distância de 0 a 3 s: área sob v = 9 m. Soma pela esquerda com n retângulos: 9(n − 1)/n. */
+const M = LessonMotion, K = LessonKit, A = FurgAula, n = A.num;
+const v = t => 2 * t, T = 3, exact = 9;
+const left = k => 9 * (k - 1) / k;
+const P = A.plot({left: 76, top: 24, w: 560, h: 372, x0: 0, x1: 3.3, y0: 0, y1: 7});
+const axes = (xs = [0, 1, 2, 3]) => P.axes({xs, ys: [0, 2, 4, 6], xl: 't (s)', yl: 'v (m/s)'});
+const rect = (a, b, hgt, cls = 'bar', extra = '') => `<rect class="${cls}" x="${P.X(a).toFixed(1)}" y="${P.Y(hgt).toFixed(1)}" width="${(P.X(b) - P.X(a)).toFixed(1)}" height="${(P.Y(0) - P.Y(hgt)).toFixed(1)}" ${extra}/>`;
+// n retângulos pela esquerda e os triângulos que faltam (em laranja).
+function riemann(k, time = 9, start = 0) {
+ const dt = T / k; let out = '';
+ for (let i = 0; i < k; i++) {
+  const a = i * dt, b = a + dt, o = M.stagger(time, i, start, Math.min(.12, 1 / k), .35);
+  out += `<g opacity="${o.toFixed(3)}">${rect(a, b, v(a))}<path class="gap" d="M${P.X(a)} ${P.Y(v(a))}L${P.X(b)} ${P.Y(v(a))}L${P.X(b)} ${P.Y(v(b))}Z"/></g>`;
+ }
+ return out;
+}
+const line = () => `<path class="curve" d="${P.path(v, 0, 3.15)}"/>`;
+
+const abertura = {
+ id: 'abertura', kind: 'abertura', kicker: 'Integral', title: 'Sabendo só a velocidade, quanto o carro andou?',
+ steps: [{id: 'v', label: '', duration: 1.6}],
+ render({time}) {
+  const d = M.segment(time, .2, 1.1, M.easeInOutCubic);
+  const body = `${axes()}<path class="curve" d="${P.path(v, 0, 3.15)}" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${(1 - d).toFixed(3)}"/>
+   <g ${K.rise(M.enter(time, 1, .45))}><text class="mid" x="${P.X(2.2)}" y="${P.Y(5.4)}" text-anchor="end" data-qa-text="v">v = 2t</text></g>
+   <g transform="translate(700 150)" ${K.rise(M.enter(time, 1.2, .45))}><text class="lab" x="0" y="0">de 0 a 3 s</text><text class="big" x="0" y="56" data-qa-text="pergunta">? metros</text></g>`;
+  const tall = `${axes()}<path class="curve" d="${P.path(v, 0, 3.15)}" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${(1 - d).toFixed(3)}"/><text class="mid" x="${P.X(2.2)}" y="${P.Y(5.4)}" text-anchor="end">v = 2t</text><text class="big" x="76" y="520">? metros</text>`;
+  return {html: K.diagram(body, {w: 1000, h: 440, narrow: {body: tall, w: 680, h: 550}}), caption: 'É o carro da aula de derivada: a velocidade cresce 2 m/s a cada segundo.'};
+ }
+};
+
+const constante = {
+ id: 'constante', kind: 'explicar', kicker: 'Ponto de partida', title: 'Com velocidade constante, distância é uma área',
+ steps: [{id: 'ret', label: '', duration: 1.2}],
+ render({time}) {
+  const e = M.enter(time, .2, .5), w = M.segment(time, .2, .9, M.easeOutCubic);
+  const visual = `<svg viewBox="0 0 680 440" role="img" aria-label="Retângulo de base 2 s e altura 5 m/s">${axes([0, 1, 2, 3])}
+   <path class="curve" d="${P.line(0, 5, 3.15, 5)}"/>${rect(0, 2 * w, 5)}
+   <g ${K.rise(e)}><text class="mid acc" x="${P.X(1)}" y="${P.Y(2.6)}" text-anchor="middle" data-qa-text="area">5 × 2 = 10 m</text></g></svg>`;
+  return {html: K.split({say: 'Distância = velocidade × tempo = <span class="sc-term">área</span>.', read: 'A 5 m/s durante 2 s o carro anda 10 m. No gráfico de velocidade por tempo, isso é a área do retângulo: altura 5 vezes base 2. Com velocidade constante, a conta é fácil. O problema é quando ela muda.', visual}), caption: 'Altura vezes base: 5 m/s × 2 s = 10 metros.'};
+ }
+};
+
+const tres = {
+ id: 'tres', kind: 'explicar', kicker: 'A ideia', title: 'Corte o tempo em pedaços e finja que v é constante',
+ steps: [{id: 'r', label: '', duration: 1.4}, {id: 'falta', label: '', duration: .6}],
+ render({state, time}) {
+  const gapOn = state.step === 1;
+  const body = `${axes()}${riemann(3, state.step === 0 ? time : 9, .2).replace(/class="gap"/g, `class="gap" opacity="${gapOn ? 1 : 0}"`)}${line()}
+   <g transform="translate(700 110)"><text class="lab" x="0" y="0">3 retângulos de 1 s</text><text class="mid" x="0" y="50">0 + 2 + 4</text><text class="big acc" x="0" y="112" data-qa-text="soma">= 6 m</text>
+   <g opacity="${gapOn ? 1 : 0}"><text class="lab wrm" x="0" y="190">em laranja: o que ficou de fora</text></g></g>`;
+  const tall = `${axes()}${riemann(3).replace(/class="gap"/g, `class="gap" opacity="${gapOn ? 1 : 0}"`)}${line()}<text class="mid" x="76" y="500">0 + 2 + 4</text><text class="big acc" x="76" y="560">= 6 m</text>`;
+  return {html: K.diagram(body, {w: 1060, h: 440, narrow: {body: tall, w: 680, h: 580}}), caption: gapOn ? 'Como v cresce, usar a velocidade do começo de cada trecho deixa de fora os triângulos laranja: 6 m é pouco.' : 'Cada retângulo usa a velocidade do começo do trecho: 0, 2 e 4 m/s por 1 s.'};
+ }
+};
+
+const riemannVoc = {
+ id: 'riemann', kind: 'explicar', kicker: 'Vocabulário', title: 'Isso tem nome: soma de Riemann',
+ steps: [{id: 'v', label: '', duration: 1}],
+ render({time}) {
+  const visual = `<svg viewBox="0 0 680 440" role="img" aria-label="Seis retângulos sob a reta v = 2t">${axes()}${riemann(6, time, .1)}${line()}</svg>`;
+  return {html: K.split({say: '<span class="sc-term">Soma de Riemann</span>: some velocidade × Δt em cada pedaço.', read: 'Divida o intervalo em n pedaços de largura Δt. Em cada um, multiplique a velocidade do começo por Δt e some tudo. Com 6 pedaços de 0,5 s: (0 + 1 + 2 + 3 + 4 + 5) × 0,5 = 7,5 m. Mais pedaços, menos sobra laranja.', visual}), caption: 'Com 6 pedaços, a soma sobe para 7,5 m.'};
+ }
+};
+
+const ns = ['3', '6', '12', '60'].map(x => ({value: x, label: `${x} retângulos`}));
+const afinar = {
+ id: 'afinar', kind: 'diagrama', kicker: 'O mecanismo', title: 'Mais retângulos, menos sobra',
+ initialInputs: {k: '12'},
+ controls: [{key: 'k', type: 'choice', label: 'Quantos', options: ns}],
+ auditCases: ns.map(o => ({id: 'n' + o.value, inputs: {k: o.value}})),
+ steps: [{id: 'r', label: '', duration: 1.4}],
+ render({state, time}) {
+  const k = Number(state.inputs.k), sum = left(k);
+  const body = `${axes()}${riemann(k, time, .1)}${line()}
+   <g transform="translate(700 80)"><text class="lab" x="0" y="0">Δt = 3 ÷ ${k} = ${n(T / k, 3)} s</text>
+   <text class="lab" x="0" y="70">soma dos retângulos</text><text class="big acc" x="0" y="124" data-qa-text="soma" data-value="${sum}">${n(sum, 2)} m</text>
+   <text class="lab" x="0" y="200">falta (laranja)</text><text class="big wrm" x="0" y="254" data-qa-text="falta" data-value="${exact - sum}">${n(exact - sum, 2)} m</text></g>`;
+  const tall = `${axes()}${riemann(k, time, .1)}${line()}<text class="big acc" x="76" y="520">${n(sum, 2)} m</text><text class="lab wrm" x="76" y="568">faltam ${n(exact - sum, 2)} m</text>`;
+  const cap = k === 3 ? 'Com 3 retângulos sobra muito laranja: 6 m, faltam 3.' : k === 60 ? 'Com 60 retângulos o laranja quase some: 8,85 m, faltam só 0,15.' : `Com ${k} retângulos: ${n(sum, 2)} m. O que falta é sempre 9 ÷ ${k}.`;
+  return {html: K.diagram(body, {w: 1060, h: 440, narrow: {body: tall, w: 680, h: 590}}), caption: cap};
+ }
+};
+
+const limite = {
+ id: 'limite', kind: 'explicar', kicker: 'A conta', title: 'A soma se aproxima de um valor só',
+ steps: [{id: 'tab', label: '', duration: 1.2}, {id: 'lim', label: '', duration: .8}],
+ render({state, time}) {
+  const ks = [3, 6, 12, 60, 600], e = M.enter(state.step === 1 ? time : 0, .1, .5);
+  const rows = ks.map((k, i) => `<tr style="${M.enter(state.step === 0 ? time : 9, .1 + i * .16, .4).style}"><td>${k}</td><td>${n(left(k), 3)} m</td><td>${n(exact - left(k), 3)} m</td></tr>`).join('');
+  return {html: `<div class="sc-center"><table class="sc-table" data-qa-text="tabela"><tr><th>retângulos</th><th>soma</th><th>falta</th></tr>${rows}</table>
+   <p class="sc-say" style="${e.style}" data-qa-text="lim">n → ∞: soma → <span style="color:var(--accent)">9 m</span></p></div>`,
+   caption: state.step === 0 ? 'O que falta é 9 ÷ n: dobra n, cai pela metade.' : 'Com infinitos retângulos não falta nada: o carro andou 9 metros.'};
+ }
+};
+
+const integral = {
+ id: 'integral', kind: 'explicar', kicker: 'Vocabulário', title: 'O limite dessas somas é a integral',
+ steps: [{id: 'tri', label: '', duration: 1.2}],
+ render({time}) {
+  const e = M.enter(time, .2, .6);
+  const visual = `<svg viewBox="0 0 680 440" role="img" aria-label="Triângulo sob v = 2t de 0 a 3, área 9"><path class="area" opacity="${e.opacity.toFixed(3)}" d="M${P.X(0)} ${P.Y(0)}L${P.X(3)} ${P.Y(0)}L${P.X(3)} ${P.Y(6)}Z"/>${axes()}${line()}
+   <g ${K.rise(M.enter(time, .7, .45))}><text class="mid acc" x="${P.X(2.05)}" y="${P.Y(1.4)}" text-anchor="middle" data-qa-text="area">área = 9</text></g></svg>`;
+  return {html: K.split({say: '∫₀³ 2t dt = 9: a <span class="sc-term">integral</span> é a área exata.', read: 'O símbolo ∫ é um S alongado, de soma. Lê-se: a integral de 2t, de 0 a 3. Aqui a área é um triângulo de base 3 e altura 6, então dá para conferir: 3 × 6 ÷ 2 = 9. A integral serve justamente quando a forma não é um triângulo.', visual}), caption: 'A área do triângulo confirma: 3 × 6 ÷ 2 = 9 m.'};
+ }
+};
+
+const volta = {
+ id: 'volta', kind: 'diagrama', kicker: 'Prova real', title: 'A integral desfaz a derivada',
+ steps: [{id: 'v', label: '', duration: .8}, {id: 's', label: '', duration: 1}],
+ render({state, time}) {
+  const sOn = state.step === 1 ? M.enter(time, .1, .6) : {opacity: 0, y: 0};
+  // Os dois gráficos lado a lado no desktop e um sobre o outro no celular, do mesmo estado.
+  const pair = (L2, Q) => `<path class="area" d="M${L2.X(0)} ${L2.Y(0)}L${L2.X(3)} ${L2.Y(0)}L${L2.X(3)} ${L2.Y(6)}Z"/>${L2.axes({xs: [0, 1, 2, 3], ys: [0, 2, 4, 6], xl: 't (s)', yl: 'v (m/s)'})}<path class="curve" d="${L2.path(v, 0, 3.15)}"/>
+   <text class="mid acc" x="${L2.X(2.1)}" y="${L2.Y(1.3)}" text-anchor="middle" data-qa-text="area">área 9</text>
+   <g ${K.rise(sOn)}>${Q.axes({xs: [0, 1, 2, 3], ys: [0, 3, 6, 9], xl: 't (s)', yl: 's (m)'})}<path class="curve" d="${Q.path(t => t * t, 0, 3.15)}"/>
+    <path class="tan" d="M${Q.X(3) + 18} ${Q.Y(0)}V${Q.Y(9)}"/><text class="mid acc" x="${Q.X(3) + 30}" y="${Q.Y(4.2)}" data-qa-text="s3">9 m</text></g>`;
+  const box = (left, top) => ({left, top, w: 420, h: 340, x0: 0, x1: 3.3});
+  const body = pair(A.plot({...box(70, 24), y0: 0, y1: 7}), A.plot({...box(600, 24), y0: 0, y1: 10}));
+  const tall = pair(A.plot({...box(70, 24), y0: 0, y1: 7}), A.plot({...box(70, 450), y0: 0, y1: 10}));
+  return {html: K.diagram(body, {w: 1100, h: 410, narrow: {body: tall, w: 580, h: 840}}),
+   caption: state.step === 0 ? 'No gráfico da velocidade v = 2t, a área até 3 s é 9.' : 'No gráfico da posição s = t², da aula anterior, o carro está em 9 m quando t = 3 s. As duas contas batem.'};
+ }
+};
+
+const q1 = K.quiz({id: 'q1', kicker: 'Sua vez', title: 'Some os retângulos',
+ question: 'v = 2t de 0 a 4 s, com 4 retângulos de 1 s pela esquerda. Quanto dá a soma?', hint: 'Use a velocidade do começo de cada segundo: t = 0, 1, 2 e 3.',
+ correct: '12', options: [{value: '12', label: '12 m'}, {value: '16', label: '16 m'}, {value: '20', label: '20 m'}],
+ feedback: {'12': 'Isso: (0 + 2 + 4 + 6) × 1 = 12 m. Como v cresce, a soma pela esquerda fica abaixo da área exata, que é 16.', '16': '16 m é a área exata, 4 × 8 ÷ 2. Com só 4 retângulos pela esquerda a soma fica abaixo: 0 + 2 + 4 + 6 = 12.', '20': '20 usa o fim de cada segundo: 2 + 4 + 6 + 8. Pela esquerda são as velocidades em 0, 1, 2 e 3: 12 m.'}});
+const q2 = K.quiz({id: 'q2', kicker: 'Sua vez', title: 'A área exata',
+ question: 'Com v = 2t, quanto o carro anda de 0 a 5 s?', hint: 'É um triângulo: base 5, altura v(5).',
+ correct: '25', options: [{value: '25', label: '25 m'}, {value: '10', label: '10 m'}, {value: '50', label: '50 m'}],
+ feedback: {'25': 'Certo: base 5, altura v(5) = 10, área 5 × 10 ÷ 2 = 25 m. Bate com s(5) = 5² = 25.', '10': '10 m/s é a velocidade em t = 5, não a distância. A distância é a área: 5 × 10 ÷ 2 = 25 m.', '50': '50 é base × altura de um retângulo. A área sob v = 2t é um triângulo: metade, 25 m.'}});
+
+const resumo = {
+ id: 'resumo', kind: 'resumo', kicker: 'Resumo', title: 'Três ideias para levar',
+ steps: [{id: 'cards', label: '', duration: 1.2}],
+ render({time}) {
+  return {html: K.cards([{icon: '▭', text: 'Distância é área sob a velocidade.', sub: 'Constante: altura × base.'}, {icon: 'Σ', text: 'Retângulos aproximam a área.', sub: 'Mais retângulos, menos erro.'}, {icon: '∫', text: 'Integral: o limite das somas.', sub: '∫₀³ 2t dt = 9, e s(t) = t² confirma.'}], time), caption: 'Derivada e integral são caminhos opostos entre posição e velocidade.'};
+ }
+};
+
+const player = LessonPlayer.create({root: '#lesson', title: 'Integral: soma de retângulos', lang: 'pt-BR', slides: [abertura, constante, tres, riemannVoc, afinar, limite, integral, volta, q1, q2, resumo]});
+window.lesson = A.mount(player, '../index.html#engenharias');
+</script></body></html>

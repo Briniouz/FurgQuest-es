@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="pt-BR" data-area="programacao"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terminal: caminhos e pipes · BriniouzStudy</title><link rel="icon" href="../briniouz-icon.ico">
+<script src="aula.js?v=20261205-aulas"></script>
+<link rel="stylesheet" href="kit/player.css?v=20261205-aulas"><link rel="stylesheet" href="aula.css?v=20261205-aulas">
+<style>
+svg .tn { fill:var(--bg); stroke:var(--line); stroke-width:2.5 }
+svg .tn.here { fill:var(--accent-soft); stroke:var(--accent) } svg .tn.goal { fill:var(--warm-soft); stroke:var(--warm) }
+svg .tt { fill:var(--ink); font-size:24px; font-weight:650 } svg .edge { stroke:var(--line); stroke-width:3; fill:none }
+svg .route { stroke:var(--accent); stroke-width:6; fill:none; stroke-linecap:round; stroke-linejoin:round }
+svg .walker { fill:var(--accent) }
+svg .file { fill:var(--bg); stroke:var(--line); stroke-width:2 } svg .fl { font-size:19px; fill:var(--ink) } svg .fl.err { fill:var(--bad); font-weight:700 } svg .fl.dim { fill:var(--faint) }
+svg .cmd { fill:var(--ink) } svg .cmd-t { fill:var(--surface); font-size:26px; font-weight:700 }
+svg .pipe { stroke:var(--accent); stroke-width:4; fill:none; marker-end:url(#arr) }
+@media (max-width:760px) { svg .tt { font-size:30px } svg .fl { font-size:24px } svg .cmd-t { font-size:30px } }
+</style></head><body><div id="lesson"></div>
+<script src="kit/motion.js?v=20261205-aulas"></script><script src="kit/kit.js?v=20261205-aulas"></script><script src="kit/player.js?v=20261205-aulas"></script><script>
+'use strict';
+/* Caso único: a pasta /home/daniel do Laboratório Terminal do site, com o log.txt de 8 linhas.
+   Todas as saídas foram conferidas no bash 5 (LC_ALL=C.UTF-8). */
+const M = LessonMotion, K = LessonKit, A = FurgAula, L = A.L, esc = M.escape;
+const SIM = L('simulação', 'simulation'), PS = 'daniel@brinio:~$ ';
+const LOG = ['08:00 INFO sistema iniciado', '08:01 INFO usuário daniel entrou', '08:05 ERRO disco quase cheio', '08:07 INFO backup iniciado', '08:09 ERRO falha ao copiar fotos', '08:10 INFO backup terminado', '08:15 AVISO memória alta', '08:20 ERRO conexão perdida'];
+const DEFS = `<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>`;
+
+/* Árvore de pastas: posições no desktop (W) e no celular (N). */
+const TREE = {'/': [null, 520, 50, 300, 50], etc: ['/', 300, 150, 110, 150], home: ['/', 740, 150, 420, 150], daniel: ['home', 740, 250, 420, 250],
+ docs: ['daniel', 470, 350, 95, 370], fotos: ['daniel', 740, 350, 290, 370], projetos: ['daniel', 1010, 350, 505, 370], site: ['projetos', 1010, 450, 505, 480]};
+const at = (id, wide) => wide ? [TREE[id][1], TREE[id][2]] : [TREE[id][3], TREE[id][4]];
+function tree({here = 'daniel', goal = null, route = [], p = 0, wide = true}) {
+ let s = '';
+ for (const [id, [par]] of Object.entries(TREE)) if (par) { const [x1, y1] = at(par, wide), [x2, y2] = at(id, wide); s += `<path class="edge" d="M${x1} ${y1 + 28}L${x2} ${y2 - 28}"/>`; }
+ if (route.length > 1 && p > 0) {
+  const pts = route.map(id => at(id, wide)), segs = pts.length - 1, f = p * segs, k = Math.min(segs - 1, Math.floor(f)), r = f - k;
+  const done = pts.slice(0, k + 1), [ax, ay] = pts[k], [bx, by] = pts[k + 1], cur = [M.lerp(ax, bx, r), M.lerp(ay, by, r)];
+  s += `<path class="route" d="M${[...done, cur].map(q => q.join(' ')).join('L')}"/><circle class="walker" cx="${cur[0].toFixed(1)}" cy="${cur[1].toFixed(1)}" r="12"/>`;
+ }
+ for (const id of Object.keys(TREE)) { const [x, y] = at(id, wide), w = id === '/' ? 70 : id.length * (wide ? 16 : 19) + (wide ? 50 : 36); s += `<rect class="tn ${id === here ? 'here' : id === goal ? 'goal' : ''}" x="${x - w / 2}" y="${y - 27}" width="${w}" height="54" rx="14"/><text class="tt mono" x="${x}" y="${y + 8}" text-anchor="middle">${id}</text>`; }
+ return s;
+}
+
+const abertura = {
+ id: 'abertura', kind: 'abertura', kicker: 'Terminal', title: L('Quantos erros tem este log, sem abrir o arquivo?', 'How many errors are in this log, without opening it?'),
+ steps: [{id: 'log', label: '', duration: 1.6}],
+ render({time}) {
+  const rows = LOG.map((l, i) => `<text class="fl mono ${/ERRO/.test(l) ? '' : ''}" x="40" y="${70 + i * 40}" opacity="${M.stagger(time, i, .1, .1, .35).toFixed(3)}">${esc(l)}</text>`).join('');
+  const body = `<rect class="file" x="10" y="10" width="520" height="370" rx="18"/><text class="lab" x="40" y="40" style="font-size:17px">log.txt</text>${rows}
+   <g ${K.rise(M.enter(time, 1.1, .45))}><text class="big" x="600" y="190">? ${L('erros', 'errors')}</text><text class="lab" x="600" y="236">${L('com um comando só', 'with one command')}</text></g>`;
+  const tall = `<rect class="file" x="10" y="10" width="520" height="370" rx="18"/>${rows}<text class="big" x="20" y="450">? ${L('erros', 'errors')}</text>`;
+  return {html: K.diagram(body, {w: 900, h: 390, narrow: {body: tall, w: 540, h: 470}}), caption: L('Num log de verdade seriam milhares de linhas. No terminal, a resposta sai juntando dois comandos.', 'A real log would have thousands of lines. In the terminal, the answer comes from joining two commands.')};
+ }
+};
+
+const onde = {
+ id: 'onde', kind: 'mock', kicker: L('Na prática', 'In practice'), title: L('O terminal sempre está numa pasta', 'The terminal is always in a folder'),
+ steps: [{id: 'pwd', label: '', duration: 1.8}],
+ render({state, time}) {
+  const script = [[{type: true, text: 'pwd', at: .1}, {text: '/home/daniel', at: .5, hl: .6, keep: true}, {type: true, text: 'ls', at: .9}, {text: 'docs  fotos  frutas.txt  log.txt  notas.txt  projetos', at: 1.3}]];
+  return {html: K.terminal(state, time, script, {title: 'terminal', prompt: PS, badge: SIM}), caption: L('pwd diz onde tu estás: /home/daniel. ls mostra o que tem ali dentro.', 'pwd tells where you are: /home/daniel. ls shows what is inside.')};
+ }
+};
+
+const arvore = {
+ id: 'arvore', kind: 'diagrama', kicker: L('Vocabulário', 'Vocabulary'), title: L('As pastas formam uma árvore que começa em /', 'Folders form a tree that starts at /'),
+ steps: [{id: 'raiz', label: '', duration: 1.4}, {id: 'caminho', label: '', duration: 1.2}],
+ render({state, time}) {
+  const p = state.step === 1 ? M.segment(time, .1, 1, M.easeInOutCubic) : 0;
+  const lbl = `<g opacity="${state.step === 1 ? M.segment(time, .9, 1.2).toFixed(3) : 0}"><text class="mid acc mono" x="30" y="40">/home/daniel</text></g>`;
+  const body = tree({route: ['/', 'home', 'daniel'], p}) + `<g transform="translate(0 470)">${lbl}</g>`;
+  const tall = tree({route: ['/', 'home', 'daniel'], p, wide: false}) + `<g transform="translate(0 540)">${lbl}</g>`;
+  return {html: K.diagram(body, {w: 1140, h: 520, narrow: {body: tall, w: 620, h: 600}}), caption: state.step === 0 ? L('A pasta azul é onde tu estás agora: daniel, dentro de home, dentro da raiz /.', 'The blue folder is where you are now: daniel, inside home, inside the root /.') : L('Descendo da raiz até ela: /home/daniel. Esse é o caminho completo.', 'Going down from the root to it: /home/daniel. That is the full path.')};
+ }
+};
+
+const origens = [{value: 'daniel', label: '~'}, {value: 'site', label: '~/projetos/site'}];
+const caminhos = {
+ id: 'caminhos', kind: 'diagrama', kicker: L('O mecanismo', 'The mechanism'), title: L('Absoluto ou relativo: dois jeitos de chegar em fotos', 'Absolute or relative: two ways to reach fotos'),
+ initialInputs: {from: 'site'}, controls: [{key: 'from', type: 'choice', label: L('Tu estás em', 'You are in'), options: origens}],
+ auditCases: origens.map(o => ({id: o.value, inputs: {from: o.value}})),
+ steps: [{id: 'rel', label: '', duration: 1.8}],
+ render({state, time}) {
+  const from = state.inputs.from, route = from === 'site' ? ['site', 'projetos', 'daniel', 'fotos'] : ['daniel', 'fotos'], rel = from === 'site' ? '../../fotos' : 'fotos';
+  const p = M.segment(time, .1, 1.5, M.easeInOutCubic), e = M.enter(time, 1.3, .4);
+  const info = `<text class="lab" x="0" y="0">${L('relativo (parte daqui)', 'relative (starts here)')}</text><text class="big mono acc" x="0" y="52" data-qa-text="rel">${rel}</text>
+   <text class="lab" x="0" y="120">${L('absoluto (parte de /)', 'absolute (starts at /)')}</text><text class="mid mono" x="0" y="164" data-qa-text="abs">/home/daniel/fotos</text>`;
+  const body = `<g transform="translate(-200 0)">${tree({here: from, goal: 'fotos', route, p})}</g><g transform="translate(940 170)" ${K.rise(e)}>${info}</g>`;
+  const tall = tree({here: from, goal: 'fotos', route, p, wide: false}) + `<g transform="translate(30 580)" ${K.rise(e)}>${info}</g>`;
+  return {html: K.diagram(body, {w: 1280, h: 500, narrow: {body: tall, w: 620, h: 770}}),
+   caption: from === 'site' ? L('De site, sobe duas pastas (.. e ..) e desce em fotos. O caminho absoluto não muda.', 'From site, go up two folders (.. and ..) and down into fotos. The absolute path does not change.') : L('De ~, fotos está logo abaixo: basta fotos. O caminho absoluto é o mesmo de antes.', 'From ~, fotos is right below: just fotos. The absolute path is the same as before.')};
+ }
+};
+
+const atalhos = {
+ id: 'atalhos', kind: 'explicar', kicker: L('Vocabulário', 'Vocabulary'), title: L('Três atalhos que aparecem em todo caminho', 'Three shortcuts in every path'),
+ steps: [{id: 'c', label: '', duration: 1.2}],
+ render({time}) {
+  return {html: K.cards([{icon: '..', text: L('A pasta de cima.', 'The folder above.'), sub: L('cd .. sobe um nível.', 'cd .. goes up one level.')}, {icon: '.', text: L('A própria pasta.', 'The folder itself.'), sub: L('./backup.sh roda um script daqui.', './backup.sh runs a script from here.')}, {icon: '~', text: L('Tua pasta pessoal.', 'Your home folder.'), sub: L('Aqui, ~ é /home/daniel.', 'Here, ~ is /home/daniel.')}], time), caption: L('Caminho que começa com / é absoluto; qualquer outro é relativo à pasta atual.', 'A path starting with / is absolute; any other is relative to the current folder.')};
+ }
+};
+
+const fluxo = {
+ id: 'fluxo', kind: 'diagrama', kicker: L('Vocabulário', 'Vocabulary'), title: L('Todo comando tem uma entrada e uma saída', 'Every command has an input and an output'),
+ steps: [{id: 'entra', label: '', duration: 1.4}, {id: 'sai', label: '', duration: 1.2}],
+ render({state, time}) {
+  const pin = state.step === 0 ? M.segment(time, .1, 1.2) : 1, pout = state.step === 1 ? M.segment(time, .1, 1) : 0;
+  const errs = LOG.filter(l => /ERRO/.test(l));
+  const left = LOG.map((l, i) => `<text class="fl mono ${/ERRO/.test(l) ? 'err' : 'dim'}" x="30" y="${60 + i * 34}" opacity="${M.stagger(pin * 1.4, i, 0, .1, .3).toFixed(3)}">${esc(l.slice(6))}</text>`).join('');
+  const right = errs.map((l, i) => `<text class="fl mono err" x="850" y="${130 + i * 40}" opacity="${M.stagger(pout * 1.2, i, 0, .2, .4).toFixed(3)}">${esc(l.slice(6))}</text>`).join('');
+  const body = DEFS + `<text class="lab" x="30" y="24">${L('entrada: log.txt', 'input: log.txt')}</text>${left}<path class="pipe" d="M350 160H440"/>
+   <rect class="cmd" x="450" y="110" width="290" height="100" rx="22"/><text class="cmd-t mono" x="595" y="170" text-anchor="middle">grep ERRO</text>
+   <path class="pipe" d="M750 160H830" opacity="${pout ? 1 : .25}"/><text class="lab" x="850" y="80" opacity="${pout ? 1 : 0}">${L('saída: 3 linhas', 'output: 3 lines')}</text>${right}`;
+  const tall = DEFS + `<g transform="translate(0 0)">${left}</g><path class="pipe" d="M200 330V380"/><rect class="cmd" x="60" y="390" width="290" height="96" rx="22"/><text class="cmd-t mono" x="205" y="448" text-anchor="middle">grep ERRO</text><path class="pipe" d="M200 494V540" opacity="${pout ? 1 : .25}"/>
+   ${errs.map((l, i) => `<text class="fl mono err" x="30" y="${580 + i * 38}" opacity="${M.stagger(pout * 1.2, i, 0, .2, .4).toFixed(3)}">${esc(l.slice(6))}</text>`).join('')}`;
+  return {html: K.diagram(body, {w: 1180, h: 340, narrow: {body: tall, w: 420, h: 700}}), caption: state.step === 0 ? L('grep lê as 8 linhas do log, uma por uma.', 'grep reads the 8 lines of the log, one by one.') : L('Na saída só passam as que têm ERRO: são 3.', 'Only lines with ERRO make it to the output: 3 of them.')};
+ }
+};
+
+const pipe = {
+ id: 'pipe', kind: 'diagrama', kicker: L('O mecanismo', 'The mechanism'), title: L('O pipe | liga a saída de um na entrada do outro', 'The pipe | feeds one output into the next input'),
+ steps: [{id: 'grep', label: '', duration: 1}, {id: 'wc', label: '', duration: 1.2}],
+ render({state, time}) {
+  const two = state.step === 1, p = two ? M.segment(time, .1, .9) : 0, e = M.enter(two ? time : 0, .8, .4);
+  const box = (x, label, on = true) => `<g opacity="${on ? 1 : .25}"><rect class="cmd" x="${x}" y="70" width="250" height="96" rx="22"/><text class="cmd-t mono" x="${x + 125}" y="128" text-anchor="middle">${label}</text></g>`;
+  const body = DEFS + `<rect class="file" x="10" y="78" width="160" height="80" rx="16"/><text class="mid mono" x="90" y="128" text-anchor="middle">log.txt</text><text class="lab" x="90" y="200" text-anchor="middle">8 ${L('linhas', 'lines')}</text>
+   <path class="pipe" d="M178 118H238"/>${box(250, 'grep ERRO')}<path class="pipe" d="M508 118H${M.lerp(510, 588, two ? 1 : 0)}" opacity="${two ? 1 : .25}"/>
+   <text class="lab" x="550" y="200" text-anchor="middle">3 ${L('linhas', 'lines')}</text><text class="big mono acc" x="550" y="60" text-anchor="middle" opacity="${two ? 1 : 0}">|</text>
+   ${box(600, 'wc -l', two)}<path class="pipe" d="M858 118H${M.lerp(860, 918, p).toFixed(1)}" opacity="${two ? 1 : 0}"/>
+   <g ${K.rise(e)}><text class="big acc" x="960" y="134" data-qa-text="res">3</text></g>`;
+  const tall = DEFS + `<rect class="file" x="100" y="10" width="220" height="80" rx="16"/><text class="mid mono" x="210" y="60" text-anchor="middle">log.txt</text><path class="pipe" d="M210 98V134"/>
+   <g transform="translate(-390 74)">${box(475, 'grep ERRO')}</g><path class="pipe" d="M210 340V${M.lerp(342, 380, two ? 1 : 0)}" opacity="${two ? 1 : .25}"/><text class="lab" x="240" y="368">3 ${L('linhas', 'lines')}</text>
+   <g transform="translate(-390 324)">${box(475, 'wc -l', two)}</g><g ${K.rise(e)}><text class="big acc" x="200" y="600">3</text></g>`;
+  return {html: K.diagram(body, {w: 1040, h: 220, narrow: {body: tall, w: 420, h: 630}}), caption: two ? L('wc -l conta as linhas que recebe: 3. Nenhum arquivo intermediário foi criado.', 'wc -l counts the lines it gets: 3. No intermediate file was created.') : L('Sozinho, o grep mostraria as 3 linhas na tela.', 'On its own, grep would print the 3 lines on screen.')};
+ }
+};
+
+const real = {
+ id: 'real', kind: 'mock', kicker: L('Prova real', 'Real test'), title: L('Agora no terminal', 'Now in the terminal'),
+ steps: [{id: 'conta', label: '', duration: 1.3}, {id: 'fruta', label: '', duration: 2.2}],
+ render({state, time}) {
+  const script = [[{type: true, text: 'grep ERRO log.txt | wc -l', at: .1, cps: 40}, {text: '3', at: 1, cls: 'ok', hl: 1.05}],
+   [{type: true, text: 'sort frutas.txt | uniq -c | sort -nr | head -n 1', at: .1, cps: 40}, {text: '      3 banana', at: 1.7, cls: 'ok', hl: 1.75}]];
+  return {html: K.terminal(state, time, script, {title: 'terminal', prompt: PS, badge: SIM}), caption: state.step === 0 ? L('A resposta da abertura: 3 erros.', 'The answer to the opening question: 3 errors.') : L('Quatro comandos encadeados: ordena, conta repetidas, põe a maior em cima e pega a primeira.', 'Four chained commands: sort, count repeats, put the largest on top and take the first.')};
+ }
+};
+
+const q1 = K.quiz({id: 'q1', lang: A.playerLang, kicker: L('Sua vez', 'Your turn'), title: L('Ache o caminho', 'Find the path'),
+ question: L('Tu estás em ~/projetos/site. Qual caminho relativo leva até ~/docs?', 'You are in ~/projetos/site. Which relative path leads to ~/docs?'), hint: L('Quantas pastas precisa subir até chegar em daniel?', 'How many folders up until you reach daniel?'),
+ correct: '../../docs', options: [{value: '../../docs', label: '../../docs'}, {value: '../docs', label: '../docs'}, {value: '/docs', label: '/docs'}],
+ feedback: {'../../docs': L('Isso: o primeiro .. vai para projetos, o segundo para daniel, e de lá desce em docs.', 'Right: the first .. goes to projetos, the second to daniel, then down into docs.'), '../docs': L('Um .. só para em projetos, e lá não tem docs. Precisa subir duas vezes: ../../docs.', 'A single .. stops at projetos, which has no docs. You need to go up twice: ../../docs.'), '/docs': L('Começando com / o caminho é absoluto e procura docs na raiz, que não existe. O absoluto seria /home/daniel/docs.', 'Starting with / makes it absolute and looks for docs at the root, which does not exist. The absolute one is /home/daniel/docs.')}});
+const q2 = K.quiz({id: 'q2', lang: A.playerLang, kicker: L('Sua vez', 'Your turn'), title: L('Preveja a saída', 'Predict the output'),
+ question: L('O log.txt tem 8 linhas e 4 delas têm INFO. Quanto mostra grep -v INFO log.txt | wc -l?', 'log.txt has 8 lines and 4 of them contain INFO. What does grep -v INFO log.txt | wc -l print?'), hint: L('-v inverte o grep: passam as linhas que não têm o texto.', '-v inverts grep: lines without the text get through.'),
+ correct: '4', options: [{value: '4', label: '4'}, {value: '8', label: '8'}, {value: '3', label: '3'}],
+ feedback: {'4': L('Certo: das 8 linhas, as 4 sem INFO passam (3 ERRO e 1 AVISO), e o wc -l conta 4.', 'Right: of the 8 lines, the 4 without INFO get through (3 ERRO and 1 AVISO), and wc -l counts 4.'), '8': L('8 seria o arquivo inteiro. O grep -v tira as 4 linhas com INFO antes de chegar no wc: sobram 4.', '8 would be the whole file. grep -v removes the 4 INFO lines before wc sees them: 4 remain.'), '3': L('3 são só as linhas com ERRO. O -v deixa passar tudo que não tem INFO, e isso inclui a linha de AVISO: 4.', '3 are only the ERRO lines. -v lets through everything without INFO, which includes the AVISO line: 4.')}});
+
+const resumo = {
+ id: 'resumo', kind: 'resumo', kicker: L('Resumo', 'Summary'), title: L('Três ideias para levar', 'Three ideas to keep'),
+ steps: [{id: 'c', label: '', duration: 1.2}],
+ render({time}) {
+  return {html: K.cards([{icon: '/', text: L('Absoluto parte da raiz.', 'Absolute starts at the root.'), sub: '/home/daniel/fotos'}, {icon: '..', text: L('Relativo parte de onde tu estás.', 'Relative starts where you are.'), sub: L('.. sobe uma pasta.', '.. goes up one folder.')}, {icon: '|', text: L('O pipe encadeia comandos.', 'The pipe chains commands.'), sub: 'grep ERRO log.txt | wc -l'}], time), caption: L('Tudo isso roda de verdade no Laboratório Terminal da Área 5.', 'All of this really runs in the Area 5 Terminal playground.')};
+ }
+};
+
+const player = LessonPlayer.create({root: '#lesson', title: L('Terminal: caminhos e pipes', 'Terminal: paths and pipes'), lang: A.playerLang, slides: [abertura, onde, arvore, caminhos, atalhos, fluxo, pipe, real, q1, q2, resumo]});
+window.lesson = A.mount(player, '../index.html#programacao');
+</script></body></html>
